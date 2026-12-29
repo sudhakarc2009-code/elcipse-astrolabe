@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eclipse Astrolabe — Ancient Observatory</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060913;
+      font-family: 'Georgia', 'Times New Roman', serif;
+      color: #e8d5b0;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: default;
+    }
+
+    .hud-title {
+      position: fixed;
+      top: 18px;
+      left: 24px;
+      pointer-events: none;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      z-index: 10;
+    }
+
+    .hud-title h1 {
+      font-size: 1.15rem;
+      font-weight: normal;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #f0d7a0;
+    }
+
+    .hud-title p {
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      color: rgba(232, 213, 176, 0.65);
+      margin-top: 3px;
+    }
+
+    .hud-controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(12, 16, 28, 0.78);
+      border: 1px solid rgba(196, 154, 76, 0.42);
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(240, 215, 160, 0.12);
+      z-index: 10;
+    }
+
+    .hud-btn {
+      background: rgba(24, 30, 48, 0.65);
+      border: 1px solid rgba(196, 154, 76, 0.35);
+      color: #e8d5b0;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-family: 'Georgia', serif;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .hud-btn:hover {
+      background: rgba(196, 154, 76, 0.22);
+      border-color: rgba(240, 215, 160, 0.75);
+      color: #fff2d1;
+    }
+
+    .hud-btn.active {
+      background: rgba(196, 154, 76, 0.32);
+      border-color: #e8c272;
+      color: #fff6dc;
+      box-shadow: 0 0 12px rgba(232, 194, 114, 0.28);
+    }
+
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      max-width: 260px;
+      padding: 10px 14px;
+      background: rgba(11, 14, 24, 0.9);
+      border: 1px solid rgba(212, 170, 90, 0.55);
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 20;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tooltip h3 {
+      font-size: 0.85rem;
+      font-weight: normal;
+      letter-spacing: 0.1em;
+      color: #f4d68c;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+
+    .tooltip p {
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: rgba(232, 213, 176, 0.88);
+    }
+
+    .star-map-modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.95);
+      width: min(560px, 90vw);
+      background: #17120c;
+      border: 2px solid #b88e46;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.9), inset 0 0 60px rgba(184, 142, 70, 0.12);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 30;
+    }
+
+    .star-map-modal.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .star-map-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(184, 142, 70, 0.35);
+      padding-bottom: 8px;
+    }
+
+    .star-map-header h2 {
+      font-size: 0.95rem;
+      font-weight: normal;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #f0d088;
+    }
+
+    .star-map-close {
+      background: none;
+      border: 1px solid rgba(184, 142, 70, 0.5);
+      color: #e8d5b0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1;
+    }
+
+    .star-map-close:hover {
+      background: rgba(184, 142, 70, 0.25);
+    }
+
+    #mapCanvas {
+      width: 100%;
+      height: 300px;
+      border: 1px solid rgba(184, 142, 70, 0.4);
+      border-radius: 4px;
+      background: radial-gradient(circle at center, #2a2115 0%, #16110a 100%);
+      display: block;
+    }
+
+    .star-map-caption {
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: rgba(232, 213, 176, 0.72);
+      text-align: center;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-title">
+    <h1>Eclipse Astrolabe</h1>
+    <p>Ancient Observatory &middot; Hover or click instruments &amp; stars</p>
+  </div>
+
+  <canvas id="scene"></canvas>
+
+  <div class="hud-controls">
+    <button class="hud-btn active" id="btnConstellations">Constellations</button>
+    <button class="hud-btn" id="btnEclipse">Eclipse Mode</button>
+    <button class="hud-btn active" id="btnLanterns">Lanterns</button>
+    <button class="hud-btn" id="btnMeteor">Summon Meteor</button>
+    <button class="hud-btn" id="btnStarMap">Open Star Map</button>
+  </div>
+
+  <div class="tooltip" id="tooltip">
+    <h3 id="ttTitle"></h3>
+    <p id="ttDesc"></p>
+  </div>
+
+  <div class="star-map-modal" id="starMapModal">
+    <div class="star-map-header">
+      <h2>Celestial Planisphere</h2>
+      <button class="star-map-close" id="btnCloseMap" title="Close">&times;</button>
+    </div>
+    <canvas id="mapCanvas" width="520" height="300"></canvas>
+    <p class="star-map-caption">Equatorial chart showing the ecliptic path, lunar nodes, and primary northern constellations.</p>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('tooltip');
+    const ttTitle = document.getElementById('ttTitle');
+    const ttDesc = document.getElementById('ttDesc');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+    const state = {
+      showConstellations: true,
+      eclipseMode: false,
+      lanternsOn: true,
+      time: 0,
+      mouseX: -1000,
+      mouseY: -1000,
+      hoveredHotspot: null,
+      hoveredConstellation: null,
+      astrolabeBoost: 0,
+      eclipseMix: 0,
+      lanternFlicker: 1
+    };
+
+    // --- Stars & Night Sky Data ---
+    const stars = [];
+    const nebulaBlobs = [];
+    const meteors = [];
+    const fireflies = [];
+    const dustMotes = [];
+
+    const distantPlanets = [
+      {
+        name: 'Saturnia',
+        x: 0.19,
+        y: 0.34,
+        r: 13,
+        ring: true,
+        ringAngle: -0.32,
+        c1: '#f0d5a4',
+        c2: '#9a7342',
+        glow: 'rgba(240, 210, 152, 0.28)'
+      },
+      {
+        name: 'Aurelia',
+        x: 0.81,
+        y: 0.31,
+        r: 9,
+        ring: false,
+        c1: '#d98a64',
+        c2: '#5c2a1e',
+        glow: 'rgba(220, 126, 86, 0.26)'
+      },
+      {
+        name: 'Vespera',
+        x: 0.61,
+        y: 0.39,
+        r: 5.5,
+        ring: false,
+        c1: '#a8d4ff',
+        c2: '#2d5284',
+        glow: 'rgba(130, 188, 255, 0.25)'
+      }
+    ];
+
+    const constellations = [
+      {
+        name: 'Lyra — The Harp',
+        desc: 'Home to Vega, the guiding beacon of the northern summer sky.',
+        pts: [[0.23, 0.21], [0.255, 0.19], [0.28, 0.22], [0.27, 0.26], [0.24, 0.255]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]]
+      },
+      {
+        name: 'Cassiopeia — The Queen',
+        desc: 'A five-star crown tracing the northern Milky Way arch.',
+        pts: [[0.42, 0.16], [0.46, 0.19], [0.50, 0.155], [0.54, 0.205], [0.585, 0.175]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4]]
+      },
+      {
+        name: 'Cygnus — The Swan',
+        desc: 'Soaring along the luminous band of the galactic plane.',
+        pts: [[0.67, 0.17], [0.71, 0.22], [0.75, 0.28], [0.64, 0.25], [0.78, 0.195]],
+        edges: [[0, 1], [1, 2], [3, 1], [1, 4]]
+      },
+      {
+        name: 'Draco — The Dragon',
+        desc: 'Winding patiently between the celestial poles since antiquity.',
+        pts: [[0.33, 0.31], [0.36, 0.29], [0.39, 0.32], [0.38, 0.36], [0.42, 0.38], [0.46, 0.36]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]]
+      },
+      {
+        name: 'Ursa Major — The Great Bear',
+        desc: 'Its bright ladle points faithfully toward the northern pole star.',
+        pts: [[0.14, 0.43], [0.18, 0.42], [0.215, 0.435], [0.25, 0.42], [0.27, 0.46], [0.32, 0.455], [0.31, 0.415]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]]
+      },
+      {
+        name: 'Orion — The Hunter',
+        desc: 'Three gleaming belt stars guarding the southern winter horizon.',
+        pts: [[0.72, 0.40], [0.76, 0.41], [0.735, 0.445], [0.745, 0.45], [0.755, 0.455], [0.71, 0.49], [0.77, 0.495]],
+        edges: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1]]
+      }
+    ];
+
+    function initSky() {
+      stars.length = 0;
+      for (let i = 0; i < 420; i++) {
+        const size = Math.random() < 0.08 ? 1.8 + Math.random() * 1.4 : 0.4 + Math.random() * 1.25;
+        const tintRoll = Math.random();
+        let color = '#f6f2e8';
+        if (tintRoll < 0.2) color = '#bfd8ff';
+        else if (tintRoll < 0.36) color = '#ffe2b0';
+        else if (tintRoll < 0.42) color = '#ffc8a8';
+        stars.push({
+          x: Math.random(),
+          y: Math.random() * 0.78,
+          r: size,
+          a: 0.25 + Math.random() * 0.75,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.7 + Math.random() * 2.2,
+          color
+        });
+      }
+
+      nebulaBlobs.length = 0;
+      const palette = [
+        'rgba(78, 108, 195, 0.13)',
+        'rgba(128, 86, 178, 0.10)',
+        'rgba(58, 148, 168, 0.09)',
+        'rgba(186, 128, 92, 0.06)'
+      ];
+      for (let i = 0; i < 18; i++) {
+        const t = i / 17;
+        nebulaBlobs.push({
+          x: 0.08 + t * 0.84 + (Math.random() - 0.5) * 0.08,
+          y: 0.12 + (1 - Math.abs(t - 0.5) * 1.6) * 0.22 + (Math.random() - 0.5) * 0.12,
+          rx: 0.08 + Math.random() * 0.11,
+          ry: 0.04 + Math.random() * 0.07,
+          rot: -0.35 + Math.random() * 0.4,
+          color: palette[i % palette.length]
+        });
+      }
+
+      fireflies.length = 0;
+      for (let i = 0; i < 24; i++) {
+        fireflies.push({
+          x: Math.random(),
+          y: 0.58 + Math.random() * 0.36,
+          vx: (Math.random() - 0.5) * 0.008,
+          vy: (Math.random() - 0.5) * 0.005,
+          phase: Math.random() * Math.PI * 2,
+          r: 1.2 + Math.random() * 1.6
+        });
+      }
+
+      dustMotes.length = 0;
+      for (let i = 0; i < 38; i++) {
+        dustMotes.push({
+          x: 0.25 + Math.random() * 0.5,
+          y: 0.2 + Math.random() * 0.55,
+          vx: (Math.random() - 0.5) * 0.004,
+          vy: -0.003 - Math.random() * 0.005,
+          r: 0.8 + Math.random() * 1.4,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function spawnMeteor() {
+      meteors.push({
+        x: Math.random() * 0.75 + 0.1,
+        y: Math.random() * 0.22 + 0.03,
+        vx: 0.35 + Math.random() * 0.22,
+        vy: 0.16 + Math.random() * 0.14,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.6,
+        len: 80 + Math.random() * 70
+      });
+    }
+
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+
+    // --- Interactive Hotspots (computed relative to W, H) ---
+    function getHotspots() {
+      return [
+        {
+          id: 'telescope',
+          title: 'Great Brass Refractor',
+          desc: 'A long-barrel equatorial telescope aligned to track planetary conjunctions and lunar eclipses.',
+          x: W * 0.20,
+          y: H * 0.57,
+          r: Math.min(W, H) * 0.095
+        },
+        {
+          id: 'astrolabe',
+          title: 'Eclipse Astrolabe',
+          desc: 'Click to spin the brass rete ring. Used to predict solar & lunar alignments and measure star altitude.',
+          x: W * 0.50,
+          y: H * 0.61,
+          r: Math.min(W, H) * 0.105
+        },
+        {
+          id: 'armillary',
+          title: 'Armillary Sphere',
+          desc: 'Nested celestial rings modeling the ecliptic, meridian, and equatorial planes of the heavens.',
+          x: W * 0.79,
+          y: H * 0.57,
+          r: Math.min(W, H) * 0.09
+        },
+        {
+          id: 'starmap',
+          title: 'Illuminated Star Map Desk',
+          desc: 'Click to open the parchment planisphere chart with lunar nodes and ancient constellations.',
+          x: W * 0.34,
+          y: H * 0.80,
+          r: Math.min(W, H) * 0.085
+        },
+        {
+          id: 'globe',
+          title: 'Celestial Globe',
+          desc: 'A gilded bronze sphere etched with zodiacal bands and mythic star figures.',
+          x: W * 0.67,
+          y: H * 0.79,
+          r: Math.min(W, H) * 0.075
+        }
+      ];
+    }
+
+    // --- Drawing Helpers ---
+    function drawSky(t) {
+      const em = state.eclipseMix;
+      const grad = ctx.createLinearGradient(0, 0, 0, H * 0.82);
+      grad.addColorStop(0, mixHex('#040711', '#0c050d', em));
+      grad.addColorStop(0.38, mixHex('#0a1328', '#1b0c18', em));
+      grad.addColorStop(0.72, mixHex('#142544', '#2e161d', em));
+      grad.addColorStop(1, mixHex('#233554', '#4d221c', em));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Milky Way nebula glow
+      for (const b of nebulaBlobs) {
+        ctx.save();
+        ctx.translate(b.x * W, b.y * H);
+        ctx.rotate(b.rot);
+        ctx.scale(1, b.ry / b.rx);
+        const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, b.rx * W);
+        rg.addColorStop(0, b.color);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.rx * W, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Horizon atmospheric haze
+      const hg = ctx.createLinearGradient(0, H * 0.48, 0, H * 0.78);
+      hg.addColorStop(0, 'rgba(60, 92, 138, 0)');
+      hg.addColorStop(1, em > 0.5 ? 'rgba(180, 74, 42, 0.22)' : 'rgba(98, 132, 178, 0.16)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, H * 0.48, W, H * 0.3);
+
+      // Twinkling stars
+      for (const s of stars) {
+        const twinkle = 0.65 + 0.35 * Math.sin(t * s.speed + s.phase);
+        const alpha = s.a * twinkle;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (s.r > 2.2) {
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 0.6;
+          ctx.globalAlpha = alpha * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(s.x * W - s.r * 3, s.y * H);
+          ctx.lineTo(s.x * W + s.r * 3, s.y * H);
+          ctx.moveTo(s.x * W, s.y * H - s.r * 3);
+          ctx.lineTo(s.x * W, s.y * H + s.r * 3);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Constellations
+      if (state.showConstellations) {
+        for (const c of constellations) {
+          const isHov = state.hoveredConstellation === c;
+          ctx.save();
+          ctx.strokeStyle = isHov ? 'rgba(248, 220, 148, 0.85)' : 'rgba(185, 212, 248, 0.28)';
+          ctx.lineWidth = isHov ? 1.5 : 0.9;
+          ctx.setLineDash(isHov ? [] : [4, 5]);
+          for (const [i, j] of c.edges) {
+            ctx.beginPath();
+            ctx.moveTo(c.pts[i][0] * W, c.pts[i][1] * H);
+            ctx.lineTo(c.pts[j][0] * W, c.pts[j][1] * H);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          for (const p of c.pts) {
+            ctx.fillStyle = isHov ? '#ffe8a8' : '#d8e8ff';
+            ctx.beginPath();
+            ctx.arc(p[0] * W, p[1] * H, isHov ? 3.2 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // Moon / Eclipse centerpiece
+      drawMoonAndEclipse(W * 0.5, H * 0.27, Math.min(W, H) * 0.068, em, t);
+
+      // Distant planets with atmospheric rim lighting
+      drawDistantPlanets(t);
+
+      // Volumetric atmospheric light shafts from the moon / eclipse
+      drawAtmosphericLight(W * 0.5, H * 0.27, em, t);
+
+      // Meteors
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.life += 0.016;
+        m.x += m.vx * 0.016;
+        m.y += m.vy * 0.016;
+        if (m.life >= m.maxLife) {
+          meteors.splice(i, 1);
+          continue;
+        }
+        const p = m.life / m.maxLife;
+        const alpha = Math.sin(p * Math.PI);
+        const mx = m.x * W;
+        const my = m.y * H;
+        const tx = mx - m.vx * m.len * 0.8;
+        const ty = my - m.vy * m.len * 0.8;
+        const mg = ctx.createLinearGradient(mx, my, tx, ty);
+        mg.addColorStop(0, `rgba(255, 246, 220, ${alpha})`);
+        mg.addColorStop(1, 'rgba(180, 210, 255, 0)');
+        ctx.strokeStyle = mg;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+    }
+
+    function drawMoonAndEclipse(cx, cy, r, em, t) {
+      ctx.save();
+      // Outer halo / corona
+      const coronaR = r * (2.6 + em * 1.1 + Math.sin(t * 0.8) * 0.08);
+      const halo = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, coronaR);
+      if (em > 0.05) {
+        halo.addColorStop(0, `rgba(255, 198, 128, ${0.42 + em * 0.25})`);
+        halo.addColorStop(0.35, `rgba(220, 96, 48, ${0.2 * em})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else {
+        halo.addColorStop(0, 'rgba(218, 228, 255, 0.28)');
+        halo.addColorStop(0.5, 'rgba(120, 150, 210, 0.09)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      }
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coronaR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lunar disc
+      const discGrad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+      discGrad.addColorStop(0, mixHex('#fff8e6', '#d87b4a', em * 0.85));
+      discGrad.addColorStop(0.7, mixHex('#d8d2be', '#7a2d1d', em * 0.85));
+      discGrad.addColorStop(1, mixHex('#8e8b80', '#2b0d0d', em * 0.85));
+      ctx.fillStyle = discGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle craters
+      ctx.globalAlpha = 0.22 * (1 - em * 0.6);
+      ctx.fillStyle = '#5c5a52';
+      ctx.beginPath(); ctx.arc(cx - r * 0.28, cy - r * 0.12, r * 0.18, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * 0.24, cy + r * 0.22, r * 0.22, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * 0.1, cy - r * 0.36, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Eclipse umbra shadow disc
+      if (em > 0.02) {
+        const offset = (1 - em) * r * 1.9;
+        ctx.fillStyle = '#09060b';
+        ctx.beginPath();
+        ctx.arc(cx + offset * 0.6, cy - offset * 0.2, r * 0.96, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Diamond ring rim glow
+        ctx.strokeStyle = `rgba(255, 224, 152, ${em * 0.85})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.01, -Math.PI * 0.25, Math.PI * 0.45);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawDistantPlanets(t) {
+      for (let i = 0; i < distantPlanets.length; i++) {
+        const p = distantPlanets[i];
+        const px = p.x * W;
+        const py = p.y * H + Math.sin(t * 0.3 + i * 2) * 2.5;
+        ctx.save();
+        ctx.translate(px, py);
+
+        // Soft atmospheric halo
+        const hg = ctx.createRadialGradient(0, 0, p.r * 0.6, 0, 0, p.r * 2.8);
+        hg.addColorStop(0, p.glow);
+        hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Back ring half
+        if (p.ring) {
+          ctx.save();
+          ctx.rotate(p.ringAngle);
+          ctx.strokeStyle = 'rgba(232, 206, 158, 0.5)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 2.25, p.r * 0.52, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Planet sphere shaded toward the moon
+        const lightX = W * 0.5 - px;
+        const lightY = H * 0.27 - py;
+        const len = Math.hypot(lightX, lightY) || 1;
+        const gx = (lightX / len) * p.r * 0.45;
+        const gy = (lightY / len) * p.r * 0.45;
+        const pg = ctx.createRadialGradient(gx, gy, p.r * 0.12, 0, 0, p.r);
+        pg.addColorStop(0, p.c1);
+        pg.addColorStop(0.75, p.c2);
+        pg.addColorStop(1, '#090c14');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Front ring half
+        if (p.ring) {
+          ctx.save();
+          ctx.rotate(p.ringAngle);
+          ctx.strokeStyle = 'rgba(244, 222, 176, 0.72)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 2.25, p.r * 0.52, 0, 0, Math.PI);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(200, 168, 114, 0.35)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 2.65, p.r * 0.62, 0, 0, Math.PI);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawAtmosphericLight(cx, cy, em, t) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const shafts = [
+        { angle: -0.34, spread: 0.14, alpha: 0.045 },
+        { angle: 0.02, spread: 0.22, alpha: 0.06 },
+        { angle: 0.36, spread: 0.13, alpha: 0.04 }
+      ];
+      for (const s of shafts) {
+        const pulse = 0.85 + 0.15 * Math.sin(t * 0.4 + s.angle * 5);
+        const reach = H * 0.78;
+        const x1 = cx + Math.sin(s.angle - s.spread) * reach;
+        const y1 = cy + Math.cos(s.angle - s.spread) * reach;
+        const x2 = cx + Math.sin(s.angle + s.spread) * reach;
+        const y2 = cy + Math.cos(s.angle + s.spread) * reach;
+        const lg = ctx.createLinearGradient(cx, cy, cx, cy + reach);
+        if (em > 0.3) {
+          lg.addColorStop(0, `rgba(255, 168, 96, ${s.alpha * pulse * (1 + em * 0.5)})`);
+          lg.addColorStop(1, 'rgba(255, 120, 60, 0)');
+        } else {
+          lg.addColorStop(0, `rgba(186, 214, 255, ${s.alpha * pulse})`);
+          lg.addColorStop(1, 'rgba(110, 150, 220, 0)');
+        }
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Drifting atmospheric dust motes illuminated by the sky
+      for (const d of dustMotes) {
+        d.x += d.vx * 0.016;
+        d.y += d.vy * 0.016;
+        if (d.y < 0.18) {
+          d.y = 0.74;
+          d.x = 0.25 + Math.random() * 0.5;
+        }
+        const a = 0.16 + 0.26 * (0.5 + 0.5 * Math.sin(t * 1.8 + d.phase));
+        ctx.fillStyle = em > 0.4 ? `rgba(255, 206, 150, ${a})` : `rgba(210, 232, 255, ${a})`;
+        ctx.beginPath();
+        ctx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawDistantMountains() {
+      ctx.save();
+      // Far ridge
+      ctx.fillStyle = '#0d1526';
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.72);
+      ctx.lineTo(W * 0.12, H * 0.60);
+      ctx.lineTo(W * 0.28, H * 0.65);
+      ctx.lineTo(W * 0.44, H * 0.57);
+      ctx.lineTo(W * 0.61, H * 0.64);
+      ctx.lineTo(W * 0.78, H * 0.58);
+      ctx.lineTo(W * 0.92, H * 0.63);
+      ctx.lineTo(W, H * 0.60);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawAncientDomeAndBalconies() {
+      ctx.save();
+      // Upper open dome arch framing the sky
+      const archGrad = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+      archGrad.addColorStop(0, '#0c0d14');
+      archGrad.addColorStop(1, '#1a1820');
+      ctx.fillStyle = archGrad;
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.ellipse(W * 0.5, H * 0.56, W * 0.47, H * 0.54, 0, Math.PI, 0, true);
+      ctx.lineTo(W, H * 0.56);
+      ctx.lineTo(0, H * 0.56);
+      ctx.closePath();
+      ctx.fill('evenodd');
+
+      // Brass rib trim around dome opening
+      ctx.strokeStyle = 'rgba(176, 134, 68, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, H * 0.56, W * 0.468, H * 0.538, 0, Math.PI, 0, false);
+      ctx.stroke();
+
+      // Secondary inner engraved ring
+      ctx.strokeStyle = 'rgba(130, 98, 48, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, H * 0.56, W * 0.482, H * 0.552, 0, Math.PI, 0, false);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Left & Right Stone Columns
+      drawColumn(W * 0.055, H * 0.32, W * 0.052, H * 0.45);
+      drawColumn(W * 0.893, H * 0.32, W * 0.052, H * 0.45);
+
+      // Hanging celestial tapestries / star scrolls on columns
+      drawHangingScroll(W * 0.081, H * 0.44, 24, 68);
+      drawHangingScroll(W * 0.919, H * 0.44, 24, 68);
+
+      // Curved ancient stone balcony terrace
+      const deckTop = H * 0.655;
+      const floorGrad = ctx.createLinearGradient(0, deckTop, 0, H);
+      floorGrad.addColorStop(0, '#2a2520');
+      floorGrad.addColorStop(0.28, '#1f1b17');
+      floorGrad.addColorStop(1, '#120f0d');
+      ctx.fillStyle = floorGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, deckTop + 18);
+      ctx.quadraticCurveTo(W * 0.5, deckTop - 28, W, deckTop + 18);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inlaid brass compass rose floor lines
+      ctx.strokeStyle = 'rgba(182, 140, 72, 0.25)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, H * 0.82, W * 0.28, H * 0.11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, H * 0.82, W * 0.16, H * 0.06, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Balustrade railing along balcony edge
+      ctx.strokeStyle = '#3b332b';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(0, deckTop - 20);
+      ctx.quadraticCurveTo(W * 0.5, deckTop - 66, W, deckTop - 20);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(196, 154, 76, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, deckTop - 23);
+      ctx.quadraticCurveTo(W * 0.5, deckTop - 69, W, deckTop - 23);
+      ctx.stroke();
+
+      const balusters = 28;
+      for (let i = 1; i < balusters; i++) {
+        const u = i / balusters;
+        const bx = u * W;
+        const archOffset = Math.sin(u * Math.PI) * -46;
+        const topY = deckTop - 20 + archOffset + 18;
+        const botY = deckTop + 18 + archOffset;
+        ctx.fillStyle = i % 2 === 0 ? '#322b24' : '#2a241e';
+        ctx.fillRect(bx - 5, topY, 10, botY - topY);
+        ctx.fillStyle = 'rgba(190, 150, 82, 0.25)';
+        ctx.fillRect(bx - 6, topY + (botY - topY) * 0.45, 12, 4);
+      }
+
+      // Upper side dome balconies (left & right alcoves)
+      drawSideBalcony(W * 0.02, H * 0.34, W * 0.11, true);
+      drawSideBalcony(W * 0.87, H * 0.34, W * 0.11, false);
+
+      ctx.restore();
+    }
+
+    function drawColumn(x, y, w, h) {
+      const g = ctx.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, '#1a1715');
+      g.addColorStop(0.35, '#3b332c');
+      g.addColorStop(0.65, '#2b2520');
+      g.addColorStop(1, '#12100e');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+      // Capital & base
+      ctx.fillStyle = '#473c32';
+      ctx.fillRect(x - 6, y - 10, w + 12, 12);
+      ctx.fillStyle = 'rgba(190, 148, 76, 0.45)';
+      ctx.fillRect(x - 4, y + 2, w + 8, 3);
+    }
+
+    function drawSideBalcony(x, y, w, isLeft) {
+      ctx.save();
+      ctx.fillStyle = '#241f1b';
+      ctx.fillRect(x, y, w, 12);
+      ctx.strokeStyle = 'rgba(184, 142, 70, 0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y - 24, w, 24);
+      for (let i = 1; i < 6; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x + (w / 6) * i, y - 24);
+        ctx.lineTo(x + (w / 6) * i, y);
+        ctx.stroke();
+      }
+      // Small glowing lantern on each upper balcony
+      if (state.lanternsOn) {
+        const lx = isLeft ? x + w - 12 : x + 12;
+        drawLantern(lx, y - 28, 0.75);
+      }
+      ctx.restore();
+    }
+
+    function drawHangingScroll(cx, topY, w, h) {
+      ctx.save();
+      ctx.fillStyle = '#2b2015';
+      ctx.fillRect(cx - w / 2, topY, w, h);
+      ctx.strokeStyle = 'rgba(198, 156, 80, 0.6)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(cx - w / 2, topY, w, h);
+      // Tiny gold star emblem
+      ctx.fillStyle = '#e8c474';
+      ctx.beginPath();
+      ctx.arc(cx, topY + h * 0.35, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(232, 196, 116, 0.5)';
+      ctx.beginPath();
+      ctx.moveTo(cx, topY + h * 0.52);
+      ctx.lineTo(cx, topY + h * 0.8);
+      ctx.stroke();
+      // Wooden rods
+      ctx.fillStyle = '#6c4d28';
+      ctx.fillRect(cx - w / 2 - 4, topY - 3, w + 8, 5);
+      ctx.fillRect(cx - w / 2 - 4, topY + h - 2, w + 8, 5);
+      ctx.restore();
+    }
+
+    function drawLantern(x, y, scale = 1) {
+      const f = 0.88 + 0.12 * Math.sin(state.time * 7 + x) * state.lanternFlicker;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, 68 * f);
+      rg.addColorStop(0, `rgba(255, 204, 108, ${0.42 * f})`);
+      rg.addColorStop(0.4, `rgba(220, 128, 42, ${0.14 * f})`);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 68 * f, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brass cage
+      ctx.fillStyle = '#2d241c';
+      ctx.fillRect(-7, -12, 14, 4);
+      ctx.fillRect(-6, 8, 12, 4);
+      ctx.fillStyle = `rgba(255, 224, 148, ${0.9 * f})`;
+      ctx.fillRect(-5, -8, 10, 16);
+      ctx.strokeStyle = '#b88c44';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-5, -8, 10, 16);
+      ctx.restore();
+    }
+
+    // --- Astronomical Instruments ---
+    function drawTelescope(x, y, hovered) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (hovered) {
+        ctx.shadowColor = '#f0c86e';
+        ctx.shadowBlur = 18;
+      }
+
+      // Wooden tripod legs
+      ctx.strokeStyle = '#4a3320';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-42, 92);
+      ctx.moveTo(0, 0); ctx.lineTo(36, 92);
+      ctx.moveTo(0, 0); ctx.lineTo(4, 96);
+      ctx.stroke();
+
+      // Brass mount hub
+      ctx.fillStyle = '#c29648';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Barrel tilted toward the moon
+      ctx.rotate(-0.56);
+      const bg = ctx.createLinearGradient(0, -13, 0, 13);
+      bg.addColorStop(0, '#f2d38a');
+      bg.addColorStop(0.5, '#a87c34');
+      bg.addColorStop(1, '#543c16');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(-48, -9);
+      ctx.lineTo(68, -15);
+      ctx.lineTo(68, 15);
+      ctx.lineTo(-48, 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Brass rings
+      ctx.fillStyle = '#e5be6d';
+      ctx.fillRect(-16, -12, 6, 24);
+      ctx.fillRect(28, -14, 7, 28);
+      ctx.fillRect(64, -17, 7, 34);
+
+      // Eyepiece
+      ctx.fillStyle = '#3b2e1c';
+      ctx.fillRect(-58, -6, 12, 12);
+
+      // Glass lens glint
+      ctx.fillStyle = 'rgba(180, 224, 255, 0.7)';
+      ctx.beginPath();
+      ctx.ellipse(71, 0, 2.5, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawAstrolabe(x, y, r, t, hovered) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (hovered) {
+        ctx.shadowColor = '#f4d078';
+        ctx.shadowBlur = 22;
+      }
+
+      // Stone pedestal
+      ctx.fillStyle = '#2e2923';
+      ctx.fillRect(-26, r * 0.82, 52, 64);
+      ctx.fillStyle = '#3f372e';
+      ctx.fillRect(-34, r * 0.76, 68, 12);
+      ctx.fillStyle = '#b48a42';
+      ctx.fillRect(-28, r * 0.74, 56, 3);
+
+      // Outer mater ring
+      ctx.strokeStyle = '#d4aa58';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Degree ticks
+      ctx.strokeStyle = '#f2d692';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const inner = i % 3 === 0 ? r - 10 : r - 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
+        ctx.stroke();
+      }
+
+      // Rotating rete ring
+      const spin = t * 0.25 + state.astrolabeBoost;
+      ctx.save();
+      ctx.rotate(spin);
+      ctx.strokeStyle = 'rgba(232, 192, 108, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.14, r * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crosshairs & ecliptic pointers
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.88, 0); ctx.lineTo(r * 0.88, 0);
+      ctx.moveTo(0, -r * 0.88); ctx.lineTo(0, r * 0.88);
+      ctx.stroke();
+
+      // Tiny star pointers
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.fillStyle = '#ffe5a3';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Alidade pointer bar
+      ctx.save();
+      ctx.rotate(-spin * 0.6 + 0.5);
+      ctx.strokeStyle = '#f6df9e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.92, 0);
+      ctx.lineTo(r * 0.92, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Center pin
+      ctx.fillStyle = '#ffe8a8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Top hanging throne ring
+      ctx.strokeStyle = '#d4aa58';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, -r - 12, 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawArmillarySphere(x, y, r, t, hovered) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (hovered) {
+        ctx.shadowColor = '#f0c86e';
+        ctx.shadowBlur = 18;
+      }
+
+      // Pedestal
+      ctx.fillStyle = '#332b23';
+      ctx.fillRect(-20, r * 0.85, 40, 56);
+      ctx.fillStyle = '#b48a42';
+      ctx.fillRect(-24, r * 0.8, 48, 8);
+
+      // Nested rotating brass rings
+      ctx.strokeStyle = '#d8ae5c';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(232, 194, 114, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.save();
+      ctx.rotate(0.45);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * (0.35 + 0.1 * Math.sin(t * 0.5)), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(-0.6 + t * 0.15);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.88, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Axis rod
+      ctx.strokeStyle = '#f0d48a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.65, -r * 0.95);
+      ctx.lineTo(r * 0.65, r * 0.95);
+      ctx.stroke();
+
+      // Center gilded Earth sphere
+      const eg = ctx.createRadialGradient(-4, -4, 1, 0, 0, 12);
+      eg.addColorStop(0, '#ffe8b0');
+      eg.addColorStop(1, '#8c6222');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawStarMapDesk(x, y, hovered) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (hovered) {
+        ctx.shadowColor = '#f4d078';
+        ctx.shadowBlur = 18;
+      }
+
+      // Wooden desk body
+      ctx.fillStyle = '#332216';
+      ctx.beginPath();
+      ctx.moveTo(-76, -12);
+      ctx.lineTo(76, -12);
+      ctx.lineTo(94, 24);
+      ctx.lineTo(-94, 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#6d4c2a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Front legs
+      ctx.fillStyle = '#24180f';
+      ctx.fillRect(-78, 24, 12, 42);
+      ctx.fillRect(66, 24, 12, 42);
+
+      // Parchment star map sheet
+      ctx.fillStyle = '#dec99a';
+      ctx.beginPath();
+      ctx.moveTo(-54, -7);
+      ctx.lineTo(54, -7);
+      ctx.lineTo(66, 18);
+      ctx.lineTo(-66, 18);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inked celestial rings on parchment
+      ctx.strokeStyle = 'rgba(72, 48, 24, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 34, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 18, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny constellation dots on map
+      ctx.fillStyle = '#482e14';
+      [[-20, 2], [-8, -2], [12, 4], [24, 8], [4, 9]].forEach(([dx, dy]) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Small desk candle glow
+      if (state.lanternsOn) {
+        drawLantern(-68, -18, 0.45);
+      }
+
+      ctx.restore();
+    }
+
+    function drawCelestialGlobe(x, y, r, t, hovered) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (hovered) {
+        ctx.shadowColor = '#f4d078';
+        ctx.shadowBlur = 18;
+      }
+
+      // Base stand
+      ctx.fillStyle = '#332216';
+      ctx.fillRect(-r * 0.65, r * 0.85, r * 1.3, 12);
+      ctx.fillRect(-r * 0.25, r * 0.55, r * 0.5, r * 0.35);
+
+      // Brass meridian cradle
+      ctx.strokeStyle = '#c89b4b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0.25, Math.PI + 0.5);
+      ctx.stroke();
+
+      // Deep indigo & gold globe
+      const gg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+      gg.addColorStop(0, '#3a5280');
+      gg.addColorStop(0.7, '#18243d');
+      gg.addColorStop(1, '#0b101d');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Latitude / longitude gold lines
+      ctx.strokeStyle = 'rgba(224, 186, 108, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * Math.abs(Math.cos(t * 0.2)), r, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawFireflies(t) {
+      for (const f of fireflies) {
+        f.x += f.vx * 0.016;
+        f.y += f.vy * 0.016;
+        if (f.x < 0.02 || f.x > 0.98) f.vx *= -1;
+        if (f.y < 0.56 || f.y > 0.94) f.vy *= -1;
+        const a = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.5 + f.phase));
+        ctx.fillStyle = `rgba(255, 224, 148, ${a})`;
+        ctx.beginPath();
+        ctx.arc(f.x * W, f.y * H, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function mixHex(a, b, t) {
+      const pa = parseInt(a.slice(1), 16);
+      const pb = parseInt(b.slice(1), 16);
+      const ar = (pa >> 16) & 255, ag = (pa >> 8) & 255, ab = pa & 255;
+      const br = (pb >> 16) & 255, bg = (pb >> 8) & 255, bb = pb & 255;
+      const r = Math.round(ar + (br - ar) * t);
+      const g = Math.round(ag + (bg - ag) * t);
+      const bl = Math.round(ab + (bb - ab) * t);
+      return `rgb(${r},${g},${bl})`;
+    }
+
+    // --- Main Loop ---
+    let lastMeteor = 0;
+    function frame() {
+      state.time += 0.016;
+      const targetEclipse = state.eclipseMode ? 1 : 0;
+      state.eclipseMix += (targetEclipse - state.eclipseMix) * 0.04;
+      state.astrolabeBoost *= 0.985;
+
+      if (state.time - lastMeteor > 7 + Math.random() * 5) {
+        spawnMeteor();
+        lastMeteor = state.time;
+      }
+
+      drawSky(state.time);
+      drawDistantMountains();
+      drawAncientDomeAndBalconies();
+
+      // Main balcony lanterns
+      if (state.lanternsOn) {
+        drawLantern(W * 0.14, H * 0.61, 0.95);
+        drawLantern(W * 0.86, H * 0.61, 0.95);
+      }
+
+      const hs = getHotspots();
+      const hovId = state.hoveredHotspot ? state.hoveredHotspot.id : null;
+
+      drawTelescope(hs[0].x, hs[0].y, hovId === 'telescope');
+      drawAstrolabe(hs[1].x, hs[1].y, Math.min(W, H) * 0.072, state.time, hovId === 'astrolabe');
+      drawArmillarySphere(hs[2].x, hs[2].y, Math.min(W, H) * 0.062, state.time, hovId === 'armillary');
+      drawStarMapDesk(hs[3].x, hs[3].y, hovId === 'starmap');
+      drawCelestialGlobe(hs[4].x, hs[4].y, Math.min(W, H) * 0.048, state.time, hovId === 'globe');
+
+      drawFireflies(state.time);
+
+      requestAnimationFrame(frame);
+    }
+
+    // --- Interaction ---
+    function updateHover() {
+      const hs = getHotspots();
+      state.hoveredHotspot = null;
+      for (const h of hs) {
+        const d = Math.hypot(state.mouseX - h.x, state.mouseY - h.y);
+        if (d < h.r) {
+          state.hoveredHotspot = h;
+          break;
+        }
+      }
+
+      state.hoveredConstellation = null;
+      if (!state.hoveredHotspot && state.showConstellations) {
+        for (const c of constellations) {
+          for (const p of c.pts) {
+            if (Math.hypot(state.mouseX - p[0] * W, state.mouseY - p[1] * H) < 34) {
+              state.hoveredConstellation = c;
+              break;
+            }
+          }
+          if (state.hoveredConstellation) break;
+        }
+      }
+
+      if (state.hoveredHotspot) {
+        canvas.style.cursor = 'pointer';
+        ttTitle.textContent = state.hoveredHotspot.title;
+        ttDesc.textContent = state.hoveredHotspot.desc;
+        tooltip.style.left = Math.min(state.mouseX + 16, W - 280) + 'px';
+        tooltip.style.top = Math.max(state.mouseY - 14, 16) + 'px';
+        tooltip.classList.add('visible');
+      } else if (state.hoveredConstellation) {
+        canvas.style.cursor = 'crosshair';
+        ttTitle.textContent = state.hoveredConstellation.name;
+        ttDesc.textContent = state.hoveredConstellation.desc;
+        tooltip.style.left = Math.min(state.mouseX + 16, W - 280) + 'px';
+        tooltip.style.top = Math.max(state.mouseY - 14, 16) + 'px';
+        tooltip.classList.add('visible');
+      } else {
+        canvas.style.cursor = 'default';
+        tooltip.classList.remove('visible');
+      }
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      state.mouseX = e.clientX;
+      state.mouseY = e.clientY;
+      updateHover();
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      state.mouseX = -1000;
+      state.mouseY = -1000;
+      updateHover();
+    });
+
+    canvas.addEventListener('click', () => {
+      if (!state.hoveredHotspot) return;
+      if (state.hoveredHotspot.id === 'astrolabe') {
+        state.astrolabeBoost += 0.35;
+      } else if (state.hoveredHotspot.id === 'starmap') {
+        openStarMap();
+      }
+    });
+
+    // --- HUD Controls ---
+    const btnConstellations = document.getElementById('btnConstellations');
+    const btnEclipse = document.getElementById('btnEclipse');
+    const btnLanterns = document.getElementById('btnLanterns');
+    const btnMeteor = document.getElementById('btnMeteor');
+    const btnStarMap = document.getElementById('btnStarMap');
+    const starMapModal = document.getElementById('starMapModal');
+    const btnCloseMap = document.getElementById('btnCloseMap');
+
+    btnConstellations.addEventListener('click', () => {
+      state.showConstellations = !state.showConstellations;
+      btnConstellations.classList.toggle('active', state.showConstellations);
+    });
+
+    btnEclipse.addEventListener('click', () => {
+      state.eclipseMode = !state.eclipseMode;
+      btnEclipse.classList.toggle('active', state.eclipseMode);
+    });
+
+    btnLanterns.addEventListener('click', () => {
+      state.lanternsOn = !state.lanternsOn;
+      btnLanterns.classList.toggle('active', state.lanternsOn);
+    });
+
+    btnMeteor.addEventListener('click', () => {
+      spawnMeteor();
+    });
+
+    function openStarMap() {
+      starMapModal.classList.add('open');
+      drawPlanisphereModal();
+    }
+
+    btnStarMap.addEventListener('click', openStarMap);
+    btnCloseMap.addEventListener('click', () => starMapModal.classList.remove('open'));
+    starMapModal.addEventListener('click', (e) => {
+      if (e.target === starMapModal) starMapModal.classList.remove('open');
+    });
+
+    function drawPlanisphereModal() {
+      const mc = document.getElementById('mapCanvas');
+      const mctx = mc.getContext('2d');
+      const mw = mc.width, mh = mc.height;
+      mctx.clearRect(0, 0, mw, mh);
+
+      // Parchment rings
+      const cx = mw / 2, cy = mh / 2;
+      mctx.strokeStyle = 'rgba(220, 178, 98, 0.45)';
+      mctx.lineWidth = 1.2;
+      [40, 82, 124].forEach((rr) => {
+        mctx.beginPath();
+        mctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        mctx.stroke();
+      });
+
+      // Ecliptic offset circle
+      mctx.strokeStyle = 'rgba(232, 122, 74, 0.55)';
+      mctx.setLineDash([5, 4]);
+      mctx.beginPath();
+      mctx.ellipse(cx + 12, cy - 8, 118, 92, -0.25, 0, Math.PI * 2);
+      mctx.stroke();
+      mctx.setLineDash([]);
+
+      // Cardinal axes
+      mctx.strokeStyle = 'rgba(220, 178, 98, 0.25)';
+      mctx.beginPath();
+      mctx.moveTo(cx - 140, cy); mctx.lineTo(cx + 140, cy);
+      mctx.moveTo(cx, cy - 135); mctx.lineTo(cx, cy + 135);
+      mctx.stroke();
+
+      // Constellations plotted
+      mctx.fillStyle = '#f8dfa0';
+      mctx.strokeStyle = 'rgba(248, 223, 160, 0.55)';
+      mctx.lineWidth = 1;
+      for (const c of constellations) {
+        const pts = c.pts.map(([px, py]) => [
+          cx + (px - 0.5) * 320,
+          cy + (py - 0.26) * 520
+        ]);
+        for (const [i, j] of c.edges) {
+          mctx.beginPath();
+          mctx.moveTo(pts[i][0], pts[i][1]);
+          mctx.lineTo(pts[j][0], pts[j][1]);
+          mctx.stroke();
+        }
+        for (const [px, py] of pts) {
+          mctx.beginPath();
+          mctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      }
+
+      // Labels
+      mctx.fillStyle = 'rgba(232, 213, 176, 0.72)';
+      mctx.font = '11px Georgia';
+      mctx.textAlign = 'center';
+      mctx.fillText('N', cx, cy - 134);
+      mctx.fillText('S', cx, cy + 142);
+      mctx.fillText('E', cx + 150, cy + 4);
+      mctx.fillText('W', cx - 150, cy + 4);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    initSky();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
