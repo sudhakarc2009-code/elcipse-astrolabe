@@ -1033,6 +1033,23 @@
             ctx.lineTo(Math.cos(a + 0.2) * rx * len, Math.sin(a + 0.2) * ry * len);
             ctx.stroke();
           }
+
+          // Exact 2.0s radial countdown ring & timer badge
+          const remain = Math.max(0, 2.0 - tile.timer);
+          ctx.strokeStyle = remain < 0.7 ? '#ff6b52' : '#ffd278';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, -ry - 16, 11, -Math.PI / 2, -Math.PI / 2 + (remain / 2.0) * Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(12, 10, 8, 0.85)';
+          ctx.beginPath();
+          ctx.arc(0, -ry - 16, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = remain < 0.7 ? '#ff967d' : '#ffe59c';
+          ctx.font = 'bold 8px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(remain.toFixed(1), 0, -ry - 16);
         } else {
           // Dangerous fractured void
           const pulse = 0.65 + 0.35 * Math.sin(t * 6);
@@ -1757,8 +1774,8 @@
           spawnInteractSparkles(tx, ty, '#c9b28a');
         } else if (tile.state === 'cracking') {
           tile.timer += dt;
-          tile.crack = Math.min(1, tile.timer / 1.15);
-          if (tile.timer >= 1.15) {
+          tile.crack = Math.min(1, tile.timer / 2.0);
+          if (tile.timer >= 2.0) {
             tile.state = 'dangerous';
             tile.timer = 0;
             spawnInteractSparkles(tx, ty, '#ff7854');
