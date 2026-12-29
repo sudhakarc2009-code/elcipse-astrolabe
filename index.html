@@ -532,8 +532,8 @@
         for (const c of constellations) {
           const isHov = state.hoveredConstellation === c;
           ctx.save();
-          ctx.strokeStyle = isHov ? 'rgba(248, 220, 148, 0.85)' : 'rgba(185, 212, 248, 0.28)';
-          ctx.lineWidth = isHov ? 1.5 : 0.9;
+          ctx.strokeStyle = isHov ? 'rgba(248, 220, 148, 0.9)' : 'rgba(185, 212, 248, 0.32)';
+          ctx.lineWidth = isHov ? 1.6 : 1.0;
           ctx.setLineDash(isHov ? [] : [4, 5]);
           for (const [i, j] of c.edges) {
             ctx.beginPath();
@@ -542,12 +542,30 @@
             ctx.stroke();
           }
           ctx.setLineDash([]);
+          let avgX = 0, maxY = 0;
           for (const p of c.pts) {
-            ctx.fillStyle = isHov ? '#ffe8a8' : '#d8e8ff';
+            const sx = p[0] * W;
+            const sy = p[1] * H;
+            avgX += sx;
+            if (sy > maxY) maxY = sy;
+            const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, isHov ? 10 : 6);
+            sg.addColorStop(0, isHov ? 'rgba(255, 232, 168, 0.95)' : 'rgba(216, 232, 255, 0.7)');
+            sg.addColorStop(1, 'rgba(216, 232, 255, 0)');
+            ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(p[0] * W, p[1] * H, isHov ? 3.2 : 2.1, 0, Math.PI * 2);
+            ctx.arc(sx, sy, isHov ? 10 : 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = isHov ? '#fff2c2' : '#eef5ff';
+            ctx.beginPath();
+            ctx.arc(sx, sy, isHov ? 3.2 : 2.1, 0, Math.PI * 2);
             ctx.fill();
           }
+          avgX /= c.pts.length;
+          ctx.font = '10px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isHov ? 'rgba(255, 232, 168, 0.95)' : 'rgba(196, 218, 248, 0.42)';
+          ctx.fillText(c.name.split(' — ')[0].toUpperCase(), avgX, maxY + 14);
           ctx.restore();
         }
       }
