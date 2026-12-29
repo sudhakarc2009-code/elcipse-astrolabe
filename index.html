@@ -263,15 +263,18 @@
     // --- Player Character ---
     const player = {
       x: 0.41, // normalized 0..1 along balcony width
+      y: 0.78, // normalized walkable depth on balcony deck
       targetX: null,
+      targetY: null,
       vx: 0,
+      vy: 0,
       facing: 1, // 1 = right, -1 = left
       walkPhase: 0,
-      speed: 0.24,
+      speed: 0.28,
       nearbyInstrument: null
     };
 
-    const keys = { left: false, right: false };
+    const keys = { left: false, right: false, up: false, down: false };
     const interactSparkles = [];
 
     // --- Stars & Night Sky Data ---
@@ -1346,42 +1349,73 @@
       }
     }
 
-    function updatePlayer(dt) {
-      let dir = 0;
-      if (keys.left) dir -= 1;
-      if (keys.right) dir += 1;
+    function getBalconyMinY(u) {
+      // Curved upper edge of the walkable balcony deck
+      return 0.67 + Math.sin(u * Math.PI) * -0.025;
+    }
 
-      if (dir !== 0) {
+    function updatePlayer(dt) {
+      let ix = 0;
+      let iy = 0;
+      if (keys.left) ix -= 1;
+      if (keys.right) ix += 1;
+      if (keys.up) iy -= 1;
+      if (keys.down) iy += 1;
+
+      if (ix !== 0 || iy !== 0) {
+        const mag = Math.hypot(ix, iy) || 1;
+        ix /= mag;
+        iy /= mag;
         player.targetX = null;
-        player.vx = dir * player.speed;
-        player.facing = dir;
-      } else if (player.targetX !== null) {
-        const diff = player.targetX - player.x;
-        if (Math.abs(diff) < 0.008) {
+        player.targetY = null;
+        const accel = 11 * dt;
+        player.vx += (ix * player.speed - player.vx) * Math.min(1, accel);
+        player.vy += (iy * player.speed * 0.72 - player.vy) * Math.min(1, accel);
+        if (ix !== 0) player.facing = Math.sign(ix);
+      } else if (player.targetX !== null && player.targetY !== null) {
+        const dx = player.targetX - player.x;
+        const dy = player.targetY - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.01) {
           player.x = player.targetX;
+          player.y = player.targetY;
           player.targetX = null;
+          player.targetY = null;
           player.vx = 0;
+          player.vy = 0;
         } else {
-          player.vx = Math.sign(diff) * player.speed;
-          player.facing = Math.sign(diff);
+          const desiredVx = (dx / dist) * player.speed;
+          const desiredVy = (dy / dist) * player.speed * 0.72;
+          const accel = 10 * dt;
+          player.vx += (desiredVx - player.vx) * Math.min(1, accel);
+          player.vy += (desiredVy - player.vy) * Math.min(1, accel);
+          if (Math.abs(dx) > 0.002) player.facing = Math.sign(dx);
         }
       } else {
-        player.vx *= 0.78;
-        if (Math.abs(player.vx) < 0.005) player.vx = 0;
+        const friction = Math.pow(0.001, dt);
+        player.vx *= friction;
+        player.vy *= friction;
+        if (Math.abs(player.vx) < 0.004) player.vx = 0;
+        if (Math.abs(player.vy) < 0.004) player.vy = 0;
       }
 
-      player.x = Math.max(0.11, Math.min(0.89, player.x + player.vx * dt));
-      if (Math.abs(player.vx) > 0.01) {
-        player.walkPhase += dt * 11;
+      player.x = Math.max(0.09, Math.min(0.91, player.x + player.vx * dt));
+      const minY = getBalconyMinY(player.x);
+      player.y = Math.max(minY, Math.min(0.91, player.y + player.vy * dt));
+
+      const moveSpd = Math.hypot(player.vx, player.vy);
+      if (moveSpd > 0.012) {
+        player.walkPhase += dt * (7 + moveSpd * 20);
       }
 
-      // Check proximity to instruments
+      // Check 2D proximity to instruments
       const px = player.x * W;
+      const py = player.y * H;
       const hs = getHotspots();
       let closest = null;
-      let minDist = Math.min(W * 0.095, 110);
+      let minDist = Math.min(Math.min(W, H) * 0.16, 130);
       for (const h of hs) {
-        const d = Math.abs(px - h.x);
+        const d = Math.hypot(px - h.x, py - (h.y + 42));
         if (d < minDist) {
           minDist = d;
           closest = h;
@@ -1392,13 +1426,16 @@
 
     function drawPlayer(t) {
       const px = player.x * W;
-      const py = getBalconyY(player.x);
-      const moving = Math.abs(player.vx) > 0.01;
+      const py = player.y * H;
+      const depthScale = 0.86 + (player.y - 0.65) * 0.72;
+      const moveSpd = Math.hypot(player.vx, player.vy);
+      const moving = moveSpd > 0.012;
       const bob = moving ? Math.abs(Math.sin(player.walkPhase)) * -4.5 : Math.sin(t * 2.2) * -1.2;
       const stride = moving ? Math.sin(player.walkPhase) * 8 : 0;
 
       ctx.save();
       ctx.translate(px, py);
+      ctx.scale(depthScale, depthScale);
 
       // Soft ground shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -1658,16 +1695,22 @@
         triggerInstrumentInteraction(state.hoveredHotspot);
         return;
       }
-      // Click anywhere on the balcony deck to walk there
+      // Click anywhere on the balcony deck to walk there in 2D
       if (e.clientY >= H * 0.56) {
-        player.targetX = Math.max(0.11, Math.min(0.89, e.clientX / W));
+        const tx = Math.max(0.09, Math.min(0.91, e.clientX / W));
+        const minY = getBalconyMinY(tx);
+        player.targetX = tx;
+        player.targetY = Math.max(minY, Math.min(0.91, e.clientY / H));
       }
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
-      if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
+      const k = e.key;
+      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; if (k.startsWith('Arrow')) e.preventDefault(); }
+      if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; if (k.startsWith('Arrow')) e.preventDefault(); }
+      if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = true; if (k.startsWith('Arrow')) e.preventDefault(); }
+      if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = true; if (k.startsWith('Arrow')) e.preventDefault(); }
+      if (k === 'e' || k === 'E' || k === ' ') {
         if (player.nearbyInstrument) {
           e.preventDefault();
           triggerInstrumentInteraction(player.nearbyInstrument);
@@ -1676,8 +1719,11 @@
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+      const k = e.key;
+      if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
+      if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
+      if (k === 'ArrowUp' || k === 'w' || k === 'W') keys.up = false;
+      if (k === 'ArrowDown' || k === 's' || k === 'S') keys.down = false;
     });
 
     // --- HUD Controls ---
