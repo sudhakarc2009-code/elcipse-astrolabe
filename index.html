@@ -379,6 +379,7 @@
     <button class="hud-btn" id="btnMeteor">Summon Meteor</button>
     <button class="hud-btn" id="btnStarMap">Open Star Map</button>
     <button class="hud-btn" id="btnNetwork">Astrolabe Network</button>
+    <button class="hud-btn" id="btnHitboxes">Hitboxes</button>
   </div>
 
   <div class="floor-legend">
@@ -432,6 +433,7 @@
       showConstellations: true,
       eclipseMode: false,
       lanternsOn: true,
+      showHitboxes: false,
       time: 0,
       mouseX: -1000,
       mouseY: -1000,
@@ -1030,6 +1032,96 @@
         umbRx: umbR * 1.15,
         umbRy: umbR * 0.44
       };
+    }
+
+    function drawInterconnectedBalconies() {
+      ctx.save();
+      const pathways = [
+        // Narrow stone bridge: West Telescope Terrace <-> Central Astrolabe Dais
+        { x1: 0.20, y1: 0.72, x2: 0.50, y2: 0.74, w: 28 },
+        // Narrow stone bridge: Central Astrolabe Dais <-> East Armillary Balcony
+        { x1: 0.50, y1: 0.74, x2: 0.79, y2: 0.72, w: 28 },
+        // Lower walkway: Star Map Desk <-> Central Dais
+        { x1: 0.34, y1: 0.85, x2: 0.50, y2: 0.76, w: 22 },
+        // Lower walkway: Central Dais <-> Celestial Globe
+        { x1: 0.50, y1: 0.76, x2: 0.67, y2: 0.84, w: 22 },
+        // Outer perimeter walkway connecting Star Map & Globe
+        { x1: 0.34, y1: 0.87, x2: 0.67, y2: 0.87, w: 18 }
+      ];
+
+      // Draw narrow stone pathways with brass trim
+      for (const p of pathways) {
+        const ax = p.x1 * W, ay = p.y1 * H;
+        const bx = p.x2 * W, by = p.y2 * H;
+
+        // Shadow under pathway
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.lineWidth = p.w + 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ax, ay + 4);
+        ctx.lineTo(bx, by + 4);
+        ctx.stroke();
+
+        // Stone deck surface
+        ctx.strokeStyle = '#383028';
+        ctx.lineWidth = p.w;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        // Inner inlaid brass guide line
+        ctx.strokeStyle = 'rgba(202, 158, 82, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Draw raised observation platforms at key points
+      const platforms = [
+        { label: 'WEST TERRACE', x: 0.20, y: 0.72, rx: 0.068, ry: 0.036 },
+        { label: 'CENTRAL DAIS', x: 0.50, y: 0.75, rx: 0.088, ry: 0.044 },
+        { label: 'EAST BALCONY', x: 0.79, y: 0.72, rx: 0.068, ry: 0.036 }
+      ];
+
+      for (const pl of platforms) {
+        const px = pl.x * W;
+        const py = pl.y * H;
+        const rx = pl.rx * W;
+        const ry = pl.ry * H;
+
+        // Stepped stone bevel shadow
+        ctx.fillStyle = '#1b1612';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 7, rx + 4, ry + 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Platform stone surface
+        const pg = ctx.createRadialGradient(px, py - 4, 4, px, py, rx);
+        pg.addColorStop(0, '#463c32');
+        pg.addColorStop(1, '#2a231d');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Engraved brass rim
+        ctx.strokeStyle = 'rgba(206, 162, 86, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Subtle engraved observation label
+        ctx.fillStyle = 'rgba(232, 206, 148, 0.45)';
+        ctx.font = '9px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pl.label, px, py + ry + 13);
+      }
+      ctx.restore();
     }
 
     function drawStablePlatforms(t) {
@@ -1785,6 +1877,47 @@
       }
     }
 
+    function getSolidObstacles() {
+      const hs = getHotspots();
+      return [
+        // Instrument & astrolabe component pedestals (footprint colliders)
+        { id: 'telescope', x: hs[0].x, y: hs[0].y + 52, hw: 24, hh: 12 },
+        { id: 'astrolabe', x: hs[1].x, y: hs[1].y + 44, hw: 28, hh: 14 },
+        { id: 'armillary', x: hs[2].x, y: hs[2].y + 44, hw: 24, hh: 12 },
+        { id: 'starmap', x: hs[3].x, y: hs[3].y + 18, hw: 52, hh: 16 },
+        { id: 'globe', x: hs[4].x, y: hs[4].y + 24, hw: 22, hh: 12 },
+        // Environment stone dome columns
+        { id: 'col-left', x: W * 0.081, y: H * 0.72, hw: W * 0.028, hh: 28 },
+        { id: 'col-right', x: W * 0.919, y: H * 0.72, hw: W * 0.028, hh: 28 }
+      ];
+    }
+
+    function drawHitboxes() {
+      if (!state.showHitboxes) return;
+      ctx.save();
+      ctx.lineWidth = 1.4;
+      // Player sprite footprint
+      ctx.strokeStyle = '#56ff9f';
+      ctx.strokeRect(player.x * W - 14, player.y * H - 8, 28, 16);
+
+      // Solid instrument & column obstacles
+      ctx.strokeStyle = '#ffd278';
+      for (const obs of getSolidObstacles()) {
+        ctx.strokeRect(obs.x - obs.hw, obs.y - obs.hh, obs.hw * 2, obs.hh * 2);
+      }
+
+      // Unstable floor tile colliders
+      for (const tile of unstableTiles) {
+        ctx.strokeStyle =
+          tile.state === 'dangerous' ? '#ff6252' :
+          tile.state === 'cracking' ? '#ffc668' : '#6ec6ff';
+        ctx.beginPath();
+        ctx.ellipse(tile.x * W, tile.y * H, tile.rx * W, tile.ry * H, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function getBalconyMinY(u) {
       // Curved upper edge of the walkable balcony deck
       return 0.67 + Math.sin(u * Math.PI) * -0.025;
@@ -1856,7 +1989,32 @@
         player.y = Math.max(getBalconyMinY(player.x), Math.min(0.91, pushY / H));
       }
 
-      // Update unstable floor tiles & player interaction
+      // Unstable floor tiles & player sprite collision
+      const playerHalfW = 14;
+      const playerHalfH = 8;
+
+      // Environment & astrolabe component solid colliders
+      const solidObstacles = getSolidObstacles();
+      for (const obs of solidObstacles) {
+        const pxNow = player.x * W;
+        const pyNow = player.y * H;
+        const dx = pxNow - obs.x;
+        const dy = pyNow - obs.y;
+        const minX = obs.hw + playerHalfW;
+        const minY = obs.hh + playerHalfH;
+        if (Math.abs(dx) < minX && Math.abs(dy) < minY) {
+          const overlapX = minX - Math.abs(dx);
+          const overlapY = minY - Math.abs(dy);
+          if (overlapX < overlapY) {
+            player.x += ((dx >= 0 ? 1 : -1) * overlapX) / W;
+          } else {
+            player.y += ((dy >= 0 ? 1 : -1) * overlapY) / H;
+          }
+          player.x = Math.max(0.09, Math.min(0.91, player.x));
+          player.y = Math.max(getBalconyMinY(player.x), Math.min(0.91, player.y));
+        }
+      }
+
       player.onDangerTile = false;
       for (const tile of unstableTiles) {
         const tx = tile.x * W;
@@ -2160,6 +2318,7 @@
       drawSky(state.time);
       drawDistantMountains();
       drawAncientDomeAndBalconies();
+      drawInterconnectedBalconies();
       drawStablePlatforms(state.time);
       drawUnstableTiles(state.time);
       drawBalconyShadows(state.time, state.eclipseMix);
@@ -2203,6 +2362,7 @@
       drawCelestialGlobe(hs[4].x, hs[4].y, Math.min(W, H) * 0.048, state.time, hovId === 'globe');
 
       drawPlayer(state.time);
+      drawHitboxes();
       drawFallingFragments(0.016);
       drawInteractSparkles(0.016);
       drawFireflies(state.time);
@@ -2345,6 +2505,11 @@
     }
 
     btnStarMap.addEventListener('click', openStarMap);
+    const btnHitboxes = document.getElementById('btnHitboxes');
+    btnHitboxes.addEventListener('click', () => {
+      state.showHitboxes = !state.showHitboxes;
+      btnHitboxes.classList.toggle('active', state.showHitboxes);
+    });
     btnCloseMap.addEventListener('click', () => starMapModal.classList.remove('open'));
     starMapModal.addEventListener('click', (e) => {
       if (e.target === starMapModal) starMapModal.classList.remove('open');
