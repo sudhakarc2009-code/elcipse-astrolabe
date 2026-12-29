@@ -94,6 +94,50 @@
       box-shadow: 0 0 12px rgba(232, 194, 114, 0.28);
     }
 
+    .end-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(16, 12, 24, 0.86), rgba(4, 5, 10, 0.94));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 60;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .end-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .end-overlay h2 {
+      font-size: 1.9rem;
+      font-weight: normal;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #ffe29a;
+      margin-bottom: 10px;
+      text-shadow: 0 0 24px rgba(255, 210, 110, 0.55);
+    }
+
+    .end-overlay.fail h2 {
+      color: #ff8c74;
+      text-shadow: 0 0 24px rgba(255, 100, 74, 0.45);
+    }
+
+    .end-overlay p {
+      font-size: 0.9rem;
+      color: rgba(232, 213, 176, 0.86);
+      max-width: 420px;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
     .astrolabe-modal {
       position: fixed;
       top: 50%;
@@ -469,7 +513,14 @@
     <div class="status-row"><span>Alignment</span><span class="val" id="hudAlign">0 / 3</span></div>
     <div class="status-row"><span>Floor Stability</span><span class="val" id="hudStability">100%</span></div>
     <div class="status-row"><span>Star Puzzle</span><span class="val" id="hudPuzzle">0 / 3 Refs</span></div>
+    <div class="status-row"><span>Level / Integrity</span><span class="val" id="hudLevel">L1 &middot; 3/3</span></div>
     <div class="status-obj" id="hudObjective">Objective: Select 3 star references &amp; align astrolabe rings</div>
+  </div>
+
+  <div class="end-overlay" id="endOverlay">
+    <h2 id="endTitle">Total Eclipse Aligned</h2>
+    <p id="endMsg">You triangulated all required star bearings before dawn.</p>
+    <button class="hud-btn active" id="btnEndRestart" style="padding:10px 24px; font-size:0.85rem;">Play Again</button>
   </div>
 
   <div class="bearing-hud" id="bearingHud">
@@ -497,6 +548,7 @@
     <button class="hud-btn" id="btnStarMap">Open Star Map</button>
     <button class="hud-btn" id="btnNetwork">Astrolabe Network</button>
     <button class="hud-btn" id="btnHitboxes">Hitboxes</button>
+    <button class="hud-btn active" id="btnSound">Sound</button>
   </div>
 
   <div class="floor-legend">
@@ -557,6 +609,10 @@
       eclipseMode: false,
       lanternsOn: true,
       showHitboxes: false,
+      soundOn: true,
+      level: 1,
+      integrity: 3,
+      hitCooldown: 0,
       time: 0,
       mouseX: -1000,
       mouseY: -1000,
@@ -1163,8 +1219,68 @@
       ctx.restore();
     }
 
+    // --- Procedural Web Audio Observatory Soundscape ---
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!state.soundOn) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTone(freq, dur = 0.16, type = 'sine', vol = 0.08) {
+      const ac = ensureAudio();
+      if (!ac) return;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ac.currentTime);
+      gain.gain.setValueAtTime(vol, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
+      osc.stop(ac.currentTime + dur);
+    }
+
+    function playMechanicalClick() {
+      playTone(185, 0.06, 'triangle', 0.07);
+    }
+
+    function playCrumbleSound() {
+      playTone(72, 0.28, 'sawtooth', 0.06);
+      playTone(110, 0.18, 'square', 0.03);
+    }
+
+    function playVictoryChime() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.65, 'sine', 0.07), i * 110);
+      });
+    }
+
+    function playFailSound() {
+      playTone(196, 0.35, 'sawtooth', 0.06);
+      setTimeout(() => playTone(146.8, 0.45, 'sawtooth', 0.05), 140);
+    }
+
+    function triggerEndOverlay(isVictory, title, msg, btnText) {
+      const ov = document.getElementById('endOverlay');
+      document.getElementById('endTitle').textContent = title;
+      document.getElementById('endMsg').textContent = msg;
+      document.getElementById('btnEndRestart').textContent = btnText;
+      ov.classList.toggle('fail', !isVictory);
+      ov.classList.add('open');
+      if (isVictory) playVictoryChime();
+      else playFailSound();
+    }
+
     function getShadowZone(t, em) {
-      const sweep = (t * 0.045) % 1.8 - 0.4; // glides from -0.4 to 1.4 across width
+      const speed = 0.045 + (state.level - 1) * 0.025;
+      const sweep = (t * speed) % 1.8 - 0.4; // glides faster on higher levels
       const spread = 0.85 + 0.25 * Math.sin(t * 0.35);
       const penR = Math.max(W, H) * (0.25 + em * 0.1) * spread;
       const umbR = Math.max(W, H) * (0.095 + em * 0.055) * spread;
@@ -2186,6 +2302,7 @@
           tile.state = 'cracking';
           tile.timer = 0;
           spawnInteractSparkles(tx, ty, '#c9b28a');
+          playTone(140, 0.12, 'triangle', 0.05);
         } else if (tile.state === 'cracking') {
           tile.timer += dt;
           tile.crack = Math.min(1, tile.timer / 2.0);
@@ -2193,6 +2310,7 @@
             tile.state = 'dangerous';
             tile.timer = 0;
             spawnInteractSparkles(tx, ty, '#ff7854');
+            playCrumbleSound();
             // Spawn tumbling stone fragments falling into the abyss
             for (let f = 0; f < 10; f++) {
               fallingFragments.push({
@@ -2212,6 +2330,16 @@
           tile.timer += dt;
           if (inside) {
             player.onDangerTile = true;
+            if (state.hitCooldown <= 0 && dawn.status === 'running') {
+              state.integrity = Math.max(0, state.integrity - 1);
+              state.hitCooldown = 1.6;
+              playFailSound();
+              if (state.integrity <= 0) {
+                dawn.active = false;
+                dawn.status = 'lost';
+                triggerEndOverlay(false, 'Observatory Lost', 'Too many fractured floor hazards compromised your footing before dawn.', 'Restart Trial');
+              }
+            }
             // Gentle nudge outward from the fractured edge
             const dx = player.x - tile.x;
             const dy = player.y - tile.y;
@@ -2473,6 +2601,7 @@
       state.eclipseMix += (targetEclipse - state.eclipseMix) * 0.04;
       state.astrolabeBoost *= 0.985;
       state.armillaryBoost *= 0.985;
+      if (state.hitCooldown > 0) state.hitCooldown -= 0.016;
       updateDawnSequence(0.016);
       updatePlayer(0.016);
       // Sync explicit observatory state variables & HUD
@@ -2487,10 +2616,12 @@
       const hudAlignEl = document.getElementById('hudAlign');
       const hudStabilityEl = document.getElementById('hudStability');
       const hudPuzzleEl = document.getElementById('hudPuzzle');
+      const hudLevelEl = document.getElementById('hudLevel');
       const hudObjEl = document.getElementById('hudObjective');
       if (hudAlignEl) hudAlignEl.textContent = `${network.alignedCount} / 3`;
       if (hudStabilityEl) hudStabilityEl.textContent = `${observatoryState.tileStability}%`;
       if (hudPuzzleEl) hudPuzzleEl.textContent = observatoryState.puzzleProgress.solved ? 'Solved!' : `${observatoryState.puzzleProgress.selectedStars.length} / 3 Refs`;
+      if (hudLevelEl) hudLevelEl.textContent = `L${state.level} · ${state.integrity}/3`;
       if (hudObjEl) {
         if (dawn.status === 'won') hudObjEl.textContent = 'Objective Complete: Total Eclipse Aligned!';
         else if (dawn.status === 'lost') hudObjEl.textContent = 'Dawn broke. Click Retry to try again.';
@@ -2698,6 +2829,20 @@
       state.showHitboxes = !state.showHitboxes;
       btnHitboxes.classList.toggle('active', state.showHitboxes);
     });
+    const btnSound = document.getElementById('btnSound');
+    btnSound.addEventListener('click', () => {
+      state.soundOn = !state.soundOn;
+      btnSound.classList.toggle('active', state.soundOn);
+      if (state.soundOn) playTone(523.25, 0.14, 'sine', 0.05);
+    });
+    document.getElementById('btnEndRestart').addEventListener('click', () => {
+      document.getElementById('endOverlay').classList.remove('open');
+      if (dawn.status === 'won') state.level++;
+      else state.level = 1;
+      state.integrity = 3;
+      unstableTiles.forEach((t) => { t.state = 'intact'; t.timer = 0; t.crack = 0; });
+      startDawnTrial();
+    });
     btnCloseMap.addEventListener('click', () => starMapModal.classList.remove('open'));
     starMapModal.addEventListener('click', (e) => {
       if (e.target === starMapModal) starMapModal.classList.remove('open');
@@ -2800,6 +2945,13 @@
           dawn.active = false;
           dawnLabelEl.textContent = 'Eclipse Won!';
           btnDawnStart.textContent = 'Play Again';
+          astrolabeModal.classList.remove('open');
+          triggerEndOverlay(
+            true,
+            'Total Eclipse Aligned',
+            `Level ${state.level} complete with ${Math.ceil(dawn.remaining)}s remaining before dawn. Shadows will move faster next level!`,
+            'Next Level'
+          );
         }
       } else {
         networkStatus.textContent = `Aligned Nodes: ${count} / 3 — Align all pointers with the golden markers`;
@@ -2949,6 +3101,8 @@
           dawn.status = 'lost';
           dawnLabelEl.textContent = 'Dawn Broke';
           btnDawnStart.textContent = 'Retry';
+          astrolabeModal.classList.remove('open');
+          triggerEndOverlay(false, 'Dawn Has Broken', 'The nighttime observation window expired before the astrolabe rings aligned.', 'Retry Before Dawn');
         }
       }
       const mins = String(Math.floor(dawn.remaining / 60)).padStart(2, '0');
@@ -2990,14 +3144,17 @@
 
     document.getElementById('btnRotPenumbra').addEventListener('click', () => {
       network.penumbraAngle += 0.35;
+      playMechanicalClick();
       updateNetworkAlignment();
     });
     document.getElementById('btnRotUmbra').addEventListener('click', () => {
       network.umbraAngle += 0.35;
+      playMechanicalClick();
       updateNetworkAlignment();
     });
     document.getElementById('btnRotPointer').addEventListener('click', () => {
       network.pointerAngle += 0.35;
+      playMechanicalClick();
       updateNetworkAlignment();
     });
     document.getElementById('btnAutoAlign').addEventListener('click', () => {
