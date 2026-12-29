@@ -94,6 +94,64 @@
       box-shadow: 0 0 12px rgba(232, 194, 114, 0.28);
     }
 
+    .astrolabe-modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.95);
+      width: min(500px, 92vw);
+      background: radial-gradient(circle at center, #1b1610 0%, #0d0a08 100%);
+      border: 2px solid #c89b4b;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.92), inset 0 0 50px rgba(200, 155, 75, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 35;
+    }
+
+    .astrolabe-modal.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #networkCanvas {
+      width: 100%;
+      height: 320px;
+      display: block;
+      cursor: grab;
+      border-radius: 8px;
+      background: radial-gradient(circle at center, #1d2238 0%, #090b14 78%);
+      border: 1px solid rgba(200, 155, 75, 0.35);
+    }
+
+    #networkCanvas:active {
+      cursor: grabbing;
+    }
+
+    .network-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .network-status {
+      text-align: center;
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      color: #e8cfa0;
+      margin-top: 8px;
+    }
+
+    .network-status.aligned {
+      color: #ffe28a;
+      text-shadow: 0 0 12px rgba(255, 212, 110, 0.7);
+    }
+
     .tooltip {
       position: fixed;
       pointer-events: none;
@@ -218,6 +276,7 @@
     <button class="hud-btn active" id="btnLanterns">Lanterns</button>
     <button class="hud-btn" id="btnMeteor">Summon Meteor</button>
     <button class="hud-btn" id="btnStarMap">Open Star Map</button>
+    <button class="hud-btn" id="btnNetwork">Astrolabe Network</button>
   </div>
 
   <div class="tooltip" id="tooltip">
@@ -232,6 +291,21 @@
     </div>
     <canvas id="mapCanvas" width="520" height="300"></canvas>
     <p class="star-map-caption">Equatorial chart showing the ecliptic path, lunar nodes, and primary northern constellations.</p>
+  </div>
+
+  <div class="astrolabe-modal" id="astrolabeModal">
+    <div class="star-map-header">
+      <h2>Umbra &amp; Penumbra Astrolabe Network</h2>
+      <button class="star-map-close" id="btnCloseNetwork" title="Close">&times;</button>
+    </div>
+    <canvas id="networkCanvas" width="460" height="320"></canvas>
+    <div class="network-status" id="networkStatus">Aligned Nodes: 0 / 3 &mdash; Align all pointers with the golden markers</div>
+    <div class="network-controls">
+      <button class="hud-btn" id="btnRotPenumbra">Rotate Penumbra</button>
+      <button class="hud-btn" id="btnRotUmbra">Rotate Umbra</button>
+      <button class="hud-btn" id="btnRotPointer">Rotate Pointer</button>
+      <button class="hud-btn active" id="btnAutoAlign">Auto-Align</button>
+    </div>
   </div>
 
   <script>
@@ -258,6 +332,17 @@
       armillaryBoost: 0,
       eclipseMix: 0,
       lanternFlicker: 1
+    };
+
+    // --- Umbra / Penumbra Astrolabe Network State ---
+    const network = {
+      penumbraAngle: 0.9,
+      umbraAngle: 2.3,
+      pointerAngle: -1.1,
+      targets: { penumbra: -Math.PI / 2, umbra: -Math.PI / 2, pointer: -Math.PI / 2 },
+      alignedCount: 0,
+      isTotalAligned: false,
+      dragging: null
     };
 
     // --- Player Character ---
@@ -1336,6 +1421,7 @@
       spawnInteractSparkles(h.x, h.y);
       if (h.id === 'astrolabe') {
         state.astrolabeBoost += 0.65;
+        openNetworkModal();
       } else if (h.id === 'armillary') {
         state.armillaryBoost += 0.9;
       } else if (h.id === 'starmap') {
@@ -1620,6 +1706,29 @@
       const hs = getHotspots();
       const hovId = state.hoveredHotspot ? state.hoveredHotspot.id : null;
 
+      // Glowing energy network beams between instruments when astrolabe rings align
+      if (network.alignedCount > 0) {
+        ctx.save();
+        const hub = hs[1]; // Eclipse Astrolabe
+        const targets = [hs[0], hs[2], hs[3], hs[4]];
+        for (let i = 0; i < targets.length; i++) {
+          const tgt = targets[i];
+          const pulse = 0.55 + 0.45 * Math.sin(state.time * 3.5 + i);
+          ctx.strokeStyle = network.isTotalAligned
+            ? `rgba(255, 214, 110, ${0.42 * pulse})`
+            : `rgba(148, 198, 255, ${0.22 * (network.alignedCount / 3) * pulse})`;
+          ctx.lineWidth = network.isTotalAligned ? 2.2 : 1.3;
+          ctx.setLineDash([6, 6]);
+          ctx.lineDashOffset = -state.time * 28;
+          ctx.beginPath();
+          ctx.moveTo(hub.x, hub.y);
+          ctx.lineTo(tgt.x, tgt.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
       drawTelescope(hs[0].x, hs[0].y, hovId === 'telescope');
       drawAstrolabe(hs[1].x, hs[1].y, Math.min(W, H) * 0.072, state.time, hovId === 'astrolabe');
       drawArmillarySphere(hs[2].x, hs[2].y, Math.min(W, H) * 0.062, state.time, hovId === 'armillary');
@@ -1827,6 +1936,203 @@
       mctx.fillText('E', cx + 150, cy + 4);
       mctx.fillText('W', cx - 150, cy + 4);
     }
+
+    // --- Umbra / Penumbra Astrolabe Network Modal ---
+    const btnNetwork = document.getElementById('btnNetwork');
+    const astrolabeModal = document.getElementById('astrolabeModal');
+    const btnCloseNetwork = document.getElementById('btnCloseNetwork');
+    const netCanvas = document.getElementById('networkCanvas');
+    const nctx = netCanvas.getContext('2d');
+    const networkStatus = document.getElementById('networkStatus');
+
+    function angleDiff(a, b) {
+      let d = (a - b) % (Math.PI * 2);
+      if (d > Math.PI) d -= Math.PI * 2;
+      if (d < -Math.PI) d += Math.PI * 2;
+      return Math.abs(d);
+    }
+
+    function updateNetworkAlignment() {
+      const tol = 0.22;
+      let count = 0;
+      if (angleDiff(network.penumbraAngle, network.targets.penumbra) < tol) count++;
+      if (angleDiff(network.umbraAngle, network.targets.umbra) < tol) count++;
+      if (angleDiff(network.pointerAngle, network.targets.pointer) < tol) count++;
+      network.alignedCount = count;
+      network.isTotalAligned = count === 3;
+
+      if (network.isTotalAligned) {
+        networkStatus.textContent = 'TOTAL ECLIPSE ALIGNMENT ACHIEVED — Network Resonating!';
+        networkStatus.classList.add('aligned');
+        state.eclipseMode = true;
+        btnEclipse.classList.add('active');
+      } else {
+        networkStatus.textContent = `Aligned Nodes: ${count} / 3 — Align all pointers with the golden markers`;
+        networkStatus.classList.remove('aligned');
+      }
+      drawNetworkModal();
+    }
+
+    function drawNetworkModal() {
+      const w = netCanvas.width;
+      const h = netCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      nctx.clearRect(0, 0, w, h);
+
+      // Subtle background glow
+      const bgGlow = nctx.createRadialGradient(cx, cy, 10, cx, cy, 150);
+      bgGlow.addColorStop(0, network.isTotalAligned ? 'rgba(255, 196, 92, 0.28)' : 'rgba(98, 134, 210, 0.16)');
+      bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      nctx.fillStyle = bgGlow;
+      nctx.beginPath();
+      nctx.arc(cx, cy, 150, 0, Math.PI * 2);
+      nctx.fill();
+
+      const rPen = 128;
+      const rUmb = 88;
+      const rPtr = 52;
+
+      // Golden target alignment markers at top (-PI/2)
+      nctx.strokeStyle = 'rgba(255, 224, 130, 0.85)';
+      nctx.lineWidth = 2;
+      nctx.beginPath();
+      nctx.moveTo(cx, cy - rPen - 16);
+      nctx.lineTo(cx, cy - rPen + 12);
+      nctx.stroke();
+
+      // Target dots on each ring
+      [rPen, rUmb, rPtr].forEach((rr) => {
+        nctx.fillStyle = '#ffe59c';
+        nctx.beginPath();
+        nctx.arc(cx, cy - rr, 4.5, 0, Math.PI * 2);
+        nctx.fill();
+      });
+
+      // Outer Penumbra ring
+      const penAligned = angleDiff(network.penumbraAngle, network.targets.penumbra) < 0.22;
+      nctx.save();
+      nctx.translate(cx, cy);
+      nctx.rotate(network.penumbraAngle);
+      nctx.strokeStyle = penAligned ? '#ffe28a' : '#8cb2e8';
+      nctx.lineWidth = 4;
+      nctx.beginPath();
+      nctx.arc(0, 0, rPen, 0, Math.PI * 2);
+      nctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        nctx.strokeStyle = 'rgba(180, 210, 250, 0.5)';
+        nctx.lineWidth = 1.5;
+        nctx.beginPath();
+        nctx.moveTo(Math.cos(a) * (rPen - 8), Math.sin(a) * (rPen - 8));
+        nctx.lineTo(Math.cos(a) * (rPen + 4), Math.sin(a) * (rPen + 4));
+        nctx.stroke();
+      }
+      // Penumbra node marker
+      nctx.fillStyle = penAligned ? '#fff2b0' : '#a8d0ff';
+      nctx.beginPath();
+      nctx.arc(rPen, 0, 7, 0, Math.PI * 2);
+      nctx.fill();
+      nctx.restore();
+
+      // Inner Umbra ring
+      const umbAligned = angleDiff(network.umbraAngle, network.targets.umbra) < 0.22;
+      nctx.save();
+      nctx.translate(cx, cy);
+      nctx.rotate(network.umbraAngle);
+      nctx.strokeStyle = umbAligned ? '#ffe28a' : '#d47c52';
+      nctx.lineWidth = 4;
+      nctx.beginPath();
+      nctx.arc(0, 0, rUmb, 0, Math.PI * 2);
+      nctx.stroke();
+      nctx.fillStyle = umbAligned ? '#fff2b0' : '#f09c6e';
+      nctx.beginPath();
+      nctx.arc(rUmb, 0, 6.5, 0, Math.PI * 2);
+      nctx.fill();
+      nctx.restore();
+
+      // Mechanical Pointer (Alidade)
+      const ptrAligned = angleDiff(network.pointerAngle, network.targets.pointer) < 0.22;
+      nctx.save();
+      nctx.translate(cx, cy);
+      nctx.rotate(network.pointerAngle);
+      nctx.strokeStyle = ptrAligned ? '#fff2b0' : '#e0b868';
+      nctx.lineWidth = 4;
+      nctx.beginPath();
+      nctx.moveTo(-rPtr * 0.75, 0);
+      nctx.lineTo(rPtr + 12, 0);
+      nctx.stroke();
+      nctx.fillStyle = ptrAligned ? '#fff2b0' : '#f4d68c';
+      nctx.beginPath();
+      nctx.moveTo(rPtr + 18, 0);
+      nctx.lineTo(rPtr + 6, -6);
+      nctx.lineTo(rPtr + 6, 6);
+      nctx.closePath();
+      nctx.fill();
+      nctx.restore();
+
+      // Center brass hub
+      nctx.fillStyle = '#c89b4b';
+      nctx.beginPath();
+      nctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      nctx.fill();
+      nctx.fillStyle = '#241c12';
+      nctx.beginPath();
+      nctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      nctx.fill();
+    }
+
+    function openNetworkModal() {
+      astrolabeModal.classList.add('open');
+      updateNetworkAlignment();
+    }
+
+    btnNetwork.addEventListener('click', openNetworkModal);
+    btnCloseNetwork.addEventListener('click', () => astrolabeModal.classList.remove('open'));
+    astrolabeModal.addEventListener('click', (e) => {
+      if (e.target === astrolabeModal) astrolabeModal.classList.remove('open');
+    });
+
+    document.getElementById('btnRotPenumbra').addEventListener('click', () => {
+      network.penumbraAngle += 0.35;
+      updateNetworkAlignment();
+    });
+    document.getElementById('btnRotUmbra').addEventListener('click', () => {
+      network.umbraAngle += 0.35;
+      updateNetworkAlignment();
+    });
+    document.getElementById('btnRotPointer').addEventListener('click', () => {
+      network.pointerAngle += 0.35;
+      updateNetworkAlignment();
+    });
+    document.getElementById('btnAutoAlign').addEventListener('click', () => {
+      network.penumbraAngle = network.targets.penumbra;
+      network.umbraAngle = network.targets.umbra;
+      network.pointerAngle = network.targets.pointer;
+      updateNetworkAlignment();
+    });
+
+    netCanvas.addEventListener('mousedown', (e) => {
+      const rect = netCanvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (netCanvas.width / rect.width) - netCanvas.width / 2;
+      const my = (e.clientY - rect.top) * (netCanvas.height / rect.height) - netCanvas.height / 2;
+      const d = Math.hypot(mx, my);
+      if (d > 106) network.dragging = 'penumbra';
+      else if (d > 68) network.dragging = 'umbra';
+      else network.dragging = 'pointer';
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!network.dragging) return;
+      const rect = netCanvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (netCanvas.width / rect.width) - netCanvas.width / 2;
+      const my = (e.clientY - rect.top) * (netCanvas.height / rect.height) - netCanvas.height / 2;
+      const a = Math.atan2(my, mx);
+      if (network.dragging === 'penumbra') network.penumbraAngle = a;
+      else if (network.dragging === 'umbra') network.umbraAngle = a;
+      else network.pointerAngle = a;
+      updateNetworkAlignment();
+    });
+    window.addEventListener('mouseup', () => { network.dragging = null; });
 
     window.addEventListener('resize', resize);
     resize();
