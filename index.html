@@ -369,11 +369,11 @@
       <button class="star-map-close" id="btnCloseNetwork" title="Close">&times;</button>
     </div>
     <canvas id="networkCanvas" width="460" height="320"></canvas>
-    <div class="network-status" id="networkStatus">Aligned Nodes: 0 / 3 &mdash; Align all pointers with the golden markers</div>
+    <div class="network-status" id="networkStatus">Aligned Nodes: 0 / 3 &mdash; Drag rings, use buttons, or press 1/2/3 to rotate</div>
     <div class="network-controls">
-      <button class="hud-btn" id="btnRotPenumbra">Rotate Penumbra</button>
-      <button class="hud-btn" id="btnRotUmbra">Rotate Umbra</button>
-      <button class="hud-btn" id="btnRotPointer">Rotate Pointer</button>
+      <button class="hud-btn" id="btnRotPenumbra">Rotate Penumbra (1)</button>
+      <button class="hud-btn" id="btnRotUmbra">Rotate Umbra (2)</button>
+      <button class="hud-btn" id="btnRotPointer">Rotate Pointer (3)</button>
       <button class="hud-btn active" id="btnAutoAlign">Auto-Align</button>
     </div>
   </div>
@@ -965,6 +965,80 @@
         ctx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    function getShadowZone(t, em) {
+      const sweep = (t * 0.045) % 1.8 - 0.4; // glides from -0.4 to 1.4 across width
+      const spread = 0.85 + 0.25 * Math.sin(t * 0.35);
+      const penR = Math.max(W, H) * (0.25 + em * 0.1) * spread;
+      const umbR = Math.max(W, H) * (0.095 + em * 0.055) * spread;
+      return {
+        x: sweep * W,
+        y: H * 0.78,
+        penRx: penR * 1.25,
+        penRy: penR * 0.52,
+        umbRx: umbR * 1.15,
+        umbRy: umbR * 0.44
+      };
+    }
+
+    function drawBalconyShadows(t, em) {
+      // Smoothly drifting & slowly spreading solar penumbra / umbra across the floor
+      const z = getShadowZone(t, em);
+
+      ctx.save();
+      // Clip shadow to balcony deck & balustrade region
+      ctx.beginPath();
+      ctx.rect(0, H * 0.56, W, H * 0.44);
+      ctx.clip();
+
+      // Outer Solar Penumbra soft twilight shadow
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.scale(1, z.penRy / z.penRx);
+      const pg = ctx.createRadialGradient(0, 0, z.umbRx * 0.4, 0, 0, z.penRx);
+      pg.addColorStop(0, `rgba(4, 6, 16, ${0.46 + em * 0.22})`);
+      pg.addColorStop(0.55, `rgba(12, 16, 30, ${0.28 + em * 0.16})`);
+      pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.penRx, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle glowing amber boundary indicating slowed penumbra walking area
+      ctx.strokeStyle = em > 0.2 ? 'rgba(244, 178, 92, 0.32)' : 'rgba(164, 198, 245, 0.25)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, z.penRx * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Inner Umbra deep eclipse core (inaccessible walking zone)
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.scale(1, z.umbRy / z.umbRx);
+      const ug = ctx.createRadialGradient(0, 0, z.umbRx * 0.1, 0, 0, z.umbRx);
+      ug.addColorStop(0, `rgba(2, 3, 10, ${0.62 + em * 0.25})`);
+      ug.addColorStop(0.7, em > 0.2 ? `rgba(52, 16, 18, ${0.42 * em})` : 'rgba(12, 10, 24, 0.34)');
+      ug.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = ug;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.umbRx, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dashed crimson rim marking blocked umbra core
+      ctx.strokeStyle = 'rgba(232, 102, 74, 0.45)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, z.umbRx * 0.95, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
       ctx.restore();
     }
 
@@ -1574,9 +1648,26 @@
         if (Math.abs(player.vy) < 0.004) player.vy = 0;
       }
 
-      player.x = Math.max(0.09, Math.min(0.91, player.x + player.vx * dt));
+      player.x = Math.max(0.09, Math.min(0.91, player.x + player.vx * dt * (player.inPenumbra ? 0.55 : 1)));
       const minY = getBalconyMinY(player.x);
-      player.y = Math.max(minY, Math.min(0.91, player.y + player.vy * dt));
+      player.y = Math.max(minY, Math.min(0.91, player.y + player.vy * dt * (player.inPenumbra ? 0.55 : 1)));
+
+      // Check animated solar penumbra / umbra shadow zones on the floor
+      const z = getShadowZone(state.time, state.eclipseMix);
+      const pxCheck = player.x * W;
+      const pyCheck = player.y * H;
+      const dPen = Math.hypot((pxCheck - z.x) / z.penRx, (pyCheck - z.y) / z.penRy);
+      const dUmb = Math.hypot((pxCheck - z.x) / z.umbRx, (pyCheck - z.y) / z.umbRy);
+      player.inPenumbra = dPen < 0.92;
+      player.inUmbra = dUmb < 0.96;
+
+      // Deep Umbra core blocks direct walking — gently nudge player outward
+      if (player.inUmbra && dUmb > 0.001) {
+        const pushX = ((pxCheck - z.x) / dUmb) * 0.96 + z.x;
+        const pushY = ((pyCheck - z.y) / dUmb) * 0.96 + z.y;
+        player.x = Math.max(0.09, Math.min(0.91, pushX / W));
+        player.y = Math.max(getBalconyMinY(player.x), Math.min(0.91, pushY / H));
+      }
 
       const moveSpd = Math.hypot(player.vx, player.vy);
       if (moveSpd > 0.012) {
@@ -1691,6 +1782,16 @@
 
       ctx.restore();
 
+      // Shadow status badge above player when inside spreading solar penumbra / umbra
+      if (player.inPenumbra) {
+        ctx.save();
+        ctx.font = '10px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = player.inUmbra ? '#ff9b82' : '#ffd88a';
+        ctx.fillText(player.inUmbra ? 'Umbra · Blocked' : 'Penumbra · Slowed', px, py - 92 * depthScale);
+        ctx.restore();
+      }
+
       // Floating [E] interaction prompt above nearby instrument
       if (player.nearbyInstrument) {
         const h = player.nearbyInstrument;
@@ -1785,6 +1886,7 @@
       drawSky(state.time);
       drawDistantMountains();
       drawAncientDomeAndBalconies();
+      drawBalconyShadows(state.time, state.eclipseMix);
 
       // Main balcony lanterns
       if (state.lanternsOn) {
@@ -1914,6 +2016,13 @@
           e.preventDefault();
           triggerInstrumentInteraction(player.nearbyInstrument);
         }
+      }
+      // Rotate astrolabe network rings with 1 / 2 / 3 when modal is open
+      if (astrolabeModal.classList.contains('open')) {
+        if (k === '1') { network.penumbraAngle += 0.25; updateNetworkAlignment(); }
+        if (k === '2') { network.umbraAngle += 0.25; updateNetworkAlignment(); }
+        if (k === '3') { network.pointerAngle += 0.25; updateNetworkAlignment(); }
+        if (k === 'Escape') astrolabeModal.classList.remove('open');
       }
     });
 
