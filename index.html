@@ -207,7 +207,7 @@
 <body>
   <div class="hud-title">
     <h1>Eclipse Astrolabe</h1>
-    <p>Ancient Observatory &middot; Hover or click instruments &amp; stars</p>
+    <p>WASD / Arrows or click balcony to move &middot; E to interact with instruments</p>
   </div>
 
   <canvas id="scene"></canvas>
@@ -255,9 +255,24 @@
       hoveredHotspot: null,
       hoveredConstellation: null,
       astrolabeBoost: 0,
+      armillaryBoost: 0,
       eclipseMix: 0,
       lanternFlicker: 1
     };
+
+    // --- Player Character ---
+    const player = {
+      x: 0.41, // normalized 0..1 along balcony width
+      targetX: null,
+      vx: 0,
+      facing: 1, // 1 = right, -1 = left
+      walkPhase: 0,
+      speed: 0.24,
+      nearbyInstrument: null
+    };
+
+    const keys = { left: false, right: false };
+    const interactSparkles = [];
 
     // --- Stars & Night Sky Data ---
     const stars = [];
@@ -1155,12 +1170,12 @@
       ctx.save();
       ctx.rotate(0.45);
       ctx.beginPath();
-      ctx.ellipse(0, 0, r, r * (0.35 + 0.1 * Math.sin(t * 0.5)), 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, r, r * (0.35 + 0.1 * Math.sin(t * 0.5 + state.armillaryBoost)), 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
       ctx.save();
-      ctx.rotate(-0.6 + t * 0.15);
+      ctx.rotate(-0.6 + t * 0.15 + state.armillaryBoost);
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 0.88, r * 0.38, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -1291,6 +1306,230 @@
       ctx.restore();
     }
 
+    function getBalconyY(u) {
+      // Follows the curved stone balcony deck
+      return H * 0.72 + Math.sin(u * Math.PI) * -18;
+    }
+
+    function spawnInteractSparkles(x, y, color = '#ffe59c') {
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 90;
+        interactSparkles.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 20,
+          life: 0,
+          maxLife: 0.45 + Math.random() * 0.35,
+          r: 1.5 + Math.random() * 2.2,
+          color
+        });
+      }
+    }
+
+    function triggerInstrumentInteraction(h) {
+      if (!h) return;
+      spawnInteractSparkles(h.x, h.y);
+      if (h.id === 'astrolabe') {
+        state.astrolabeBoost += 0.65;
+      } else if (h.id === 'armillary') {
+        state.armillaryBoost += 0.9;
+      } else if (h.id === 'starmap') {
+        openStarMap();
+      } else {
+        ttTitle.textContent = h.title;
+        ttDesc.textContent = h.desc;
+        tooltip.style.left = Math.min(h.x + 24, W - 280) + 'px';
+        tooltip.style.top = Math.max(h.y - 68, 18) + 'px';
+        tooltip.classList.add('visible');
+      }
+    }
+
+    function updatePlayer(dt) {
+      let dir = 0;
+      if (keys.left) dir -= 1;
+      if (keys.right) dir += 1;
+
+      if (dir !== 0) {
+        player.targetX = null;
+        player.vx = dir * player.speed;
+        player.facing = dir;
+      } else if (player.targetX !== null) {
+        const diff = player.targetX - player.x;
+        if (Math.abs(diff) < 0.008) {
+          player.x = player.targetX;
+          player.targetX = null;
+          player.vx = 0;
+        } else {
+          player.vx = Math.sign(diff) * player.speed;
+          player.facing = Math.sign(diff);
+        }
+      } else {
+        player.vx *= 0.78;
+        if (Math.abs(player.vx) < 0.005) player.vx = 0;
+      }
+
+      player.x = Math.max(0.11, Math.min(0.89, player.x + player.vx * dt));
+      if (Math.abs(player.vx) > 0.01) {
+        player.walkPhase += dt * 11;
+      }
+
+      // Check proximity to instruments
+      const px = player.x * W;
+      const hs = getHotspots();
+      let closest = null;
+      let minDist = Math.min(W * 0.095, 110);
+      for (const h of hs) {
+        const d = Math.abs(px - h.x);
+        if (d < minDist) {
+          minDist = d;
+          closest = h;
+        }
+      }
+      player.nearbyInstrument = closest;
+    }
+
+    function drawPlayer(t) {
+      const px = player.x * W;
+      const py = getBalconyY(player.x);
+      const moving = Math.abs(player.vx) > 0.01;
+      const bob = moving ? Math.abs(Math.sin(player.walkPhase)) * -4.5 : Math.sin(t * 2.2) * -1.2;
+      const stride = moving ? Math.sin(player.walkPhase) * 8 : 0;
+
+      ctx.save();
+      ctx.translate(px, py);
+
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 18, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(0, bob);
+      ctx.scale(player.facing, 1);
+
+      // Legs
+      ctx.strokeStyle = '#18141c';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, -22); ctx.lineTo(-4 - stride, 0);
+      ctx.moveTo(4, -22); ctx.lineTo(4 + stride, 0);
+      ctx.stroke();
+
+      // Midnight-blue astronomer cloak with gold trim
+      const cloakGrad = ctx.createLinearGradient(0, -64, 0, -10);
+      cloakGrad.addColorStop(0, '#233052');
+      cloakGrad.addColorStop(1, '#12182b');
+      ctx.fillStyle = cloakGrad;
+      ctx.beginPath();
+      ctx.moveTo(-9, -62);
+      ctx.lineTo(9, -62);
+      ctx.lineTo(15 + (moving ? -3 : 0), -10);
+      ctx.lineTo(-16 + (moving ? -5 : 0), -8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gold cloak hem
+      ctx.strokeStyle = '#d4aa58';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-15 + (moving ? -5 : 0), -10);
+      ctx.lineTo(14 + (moving ? -3 : 0), -12);
+      ctx.stroke();
+
+      // Scarf / collar
+      ctx.fillStyle = '#c49644';
+      ctx.fillRect(-8, -62, 16, 4);
+
+      // Head & Hood
+      ctx.fillStyle = '#e8cbb0';
+      ctx.beginPath();
+      ctx.arc(2, -70, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1c2644';
+      ctx.beginPath();
+      ctx.arc(0, -72, 9, Math.PI * 0.65, Math.PI * 1.92);
+      ctx.lineTo(4, -67);
+      ctx.lineTo(-9, -61);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm glowing eye glint
+      ctx.fillStyle = '#ffe9b8';
+      ctx.beginPath();
+      ctx.arc(5, -70, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Extended hand holding brass observatory lantern
+      const lx = 15;
+      const ly = -44 + (moving ? Math.sin(player.walkPhase + 1) * 2.5 : 0);
+      ctx.strokeStyle = '#c89b4b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, -50);
+      ctx.lineTo(lx, ly - 5);
+      ctx.stroke();
+
+      if (state.lanternsOn) {
+        drawLantern(lx, ly + 4, 0.48);
+      }
+
+      ctx.restore();
+
+      // Floating [E] interaction prompt above nearby instrument
+      if (player.nearbyInstrument) {
+        const h = player.nearbyInstrument;
+        const promptY = h.y - h.r * 0.9 - 18 + Math.sin(t * 4) * 3;
+        const label =
+          h.id === 'astrolabe' ? '[E] Spin Astrolabe' :
+          h.id === 'armillary' ? '[E] Turn Armillary' :
+          h.id === 'starmap' ? '[E] Open Star Map' :
+          `[E] Inspect ${h.title.split(' ')[0]}`;
+
+        ctx.save();
+        ctx.font = '12px Georgia, serif';
+        const tw = ctx.measureText(label).width;
+        const bx = h.x - tw / 2 - 10;
+        const by = promptY - 14;
+        ctx.fillStyle = 'rgba(12, 16, 28, 0.88)';
+        ctx.strokeStyle = 'rgba(232, 194, 114, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 20, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff0c4';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, h.x, by + 12);
+        ctx.restore();
+      }
+    }
+
+    function drawInteractSparkles(dt) {
+      for (let i = interactSparkles.length - 1; i >= 0; i--) {
+        const s = interactSparkles[i];
+        s.life += dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        if (s.life >= s.maxLife) {
+          interactSparkles.splice(i, 1);
+          continue;
+        }
+        const a = 1 - s.life / s.maxLife;
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     function drawFireflies(t) {
       for (const f of fireflies) {
         f.x += f.vx * 0.016;
@@ -1323,6 +1562,8 @@
       const targetEclipse = state.eclipseMode ? 1 : 0;
       state.eclipseMix += (targetEclipse - state.eclipseMix) * 0.04;
       state.astrolabeBoost *= 0.985;
+      state.armillaryBoost *= 0.985;
+      updatePlayer(0.016);
 
       if (state.time - lastMeteor > 7 + Math.random() * 5) {
         spawnMeteor();
@@ -1348,6 +1589,8 @@
       drawStarMapDesk(hs[3].x, hs[3].y, hovId === 'starmap');
       drawCelestialGlobe(hs[4].x, hs[4].y, Math.min(W, H) * 0.048, state.time, hovId === 'globe');
 
+      drawPlayer(state.time);
+      drawInteractSparkles(0.016);
       drawFireflies(state.time);
 
       requestAnimationFrame(frame);
@@ -1410,13 +1653,31 @@
       updateHover();
     });
 
-    canvas.addEventListener('click', () => {
-      if (!state.hoveredHotspot) return;
-      if (state.hoveredHotspot.id === 'astrolabe') {
-        state.astrolabeBoost += 0.35;
-      } else if (state.hoveredHotspot.id === 'starmap') {
-        openStarMap();
+    canvas.addEventListener('click', (e) => {
+      if (state.hoveredHotspot) {
+        triggerInstrumentInteraction(state.hoveredHotspot);
+        return;
       }
+      // Click anywhere on the balcony deck to walk there
+      if (e.clientY >= H * 0.56) {
+        player.targetX = Math.max(0.11, Math.min(0.89, e.clientX / W));
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
+        if (player.nearbyInstrument) {
+          e.preventDefault();
+          triggerInstrumentInteraction(player.nearbyInstrument);
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
     });
 
     // --- HUD Controls ---
