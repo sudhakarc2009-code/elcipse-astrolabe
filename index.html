@@ -1906,6 +1906,21 @@
         ctx.strokeRect(obs.x - obs.hw, obs.y - obs.hh, obs.hw * 2, obs.hh * 2);
       }
 
+      // Player interaction zones vs moving penumbra overlap
+      const z = getShadowZone(state.time, state.eclipseMix);
+      const izR = Math.min(Math.min(W, H) * 0.16, 130);
+      for (const h of getHotspots()) {
+        const izX = h.x;
+        const izY = h.y + 42;
+        const overlap = Math.hypot((izX - z.x) / z.penRx, (izY - z.y) / z.penRy) < 0.96;
+        ctx.strokeStyle = overlap ? 'rgba(255, 132, 92, 0.8)' : 'rgba(160, 224, 255, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(izX, izY, izR * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
       // Unstable floor tile colliders
       for (const tile of unstableTiles) {
         ctx.strokeStyle =
@@ -2073,20 +2088,25 @@
         player.walkPhase += dt * (7 + moveSpd * 20);
       }
 
-      // Check 2D proximity to instruments
+      // Check 2D proximity to instruments & moving penumbra overlap with interaction zones
       const px = player.x * W;
       const py = player.y * H;
       const hs = getHotspots();
       let closest = null;
       let minDist = Math.min(Math.min(W, H) * 0.16, 130);
       for (const h of hs) {
-        const d = Math.hypot(px - h.x, py - (h.y + 42));
+        const izX = h.x;
+        const izY = h.y + 42;
+        const dPenZone = Math.hypot((izX - z.x) / z.penRx, (izY - z.y) / z.penRy);
+        h.inPenumbra = dPenZone < 0.96;
+        const d = Math.hypot(px - izX, py - izY);
         if (d < minDist) {
           minDist = d;
           closest = h;
         }
       }
       player.nearbyInstrument = closest;
+      player.zoneShadowed = !!(closest && closest.inPenumbra);
     }
 
     function drawPlayer(t) {
@@ -2202,19 +2222,20 @@
       if (player.nearbyInstrument) {
         const h = player.nearbyInstrument;
         const promptY = h.y - h.r * 0.9 - 18 + Math.sin(t * 4) * 3;
-        const label =
-          h.id === 'astrolabe' ? '[E] Spin Astrolabe' :
-          h.id === 'armillary' ? '[E] Turn Armillary' :
-          h.id === 'starmap' ? '[E] Open Star Map' :
-          `[E] Inspect ${h.title.split(' ')[0]}`;
+        const label = player.zoneShadowed
+          ? `[E] ${h.title.split(' ')[0]} · Penumbra`
+          : h.id === 'astrolabe' ? '[E] Spin Astrolabe' :
+            h.id === 'armillary' ? '[E] Turn Armillary' :
+            h.id === 'starmap' ? '[E] Open Star Map' :
+            `[E] Inspect ${h.title.split(' ')[0]}`;
 
         ctx.save();
         ctx.font = '12px Georgia, serif';
         const tw = ctx.measureText(label).width;
         const bx = h.x - tw / 2 - 10;
         const by = promptY - 14;
-        ctx.fillStyle = 'rgba(12, 16, 28, 0.88)';
-        ctx.strokeStyle = 'rgba(232, 194, 114, 0.85)';
+        ctx.fillStyle = player.zoneShadowed ? 'rgba(26, 16, 28, 0.9)' : 'rgba(12, 16, 28, 0.88)';
+        ctx.strokeStyle = player.zoneShadowed ? 'rgba(232, 150, 92, 0.88)' : 'rgba(232, 194, 114, 0.85)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.roundRect(bx, by, tw + 20, 24, 12);
