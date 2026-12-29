@@ -207,6 +207,38 @@
       margin-right: 4px;
     }
 
+    .floor-legend {
+      position: fixed;
+      bottom: 18px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 12px;
+      background: rgba(11, 15, 26, 0.76);
+      border: 1px solid rgba(196, 154, 76, 0.35);
+      border-radius: 8px;
+      backdrop-filter: blur(6px);
+      font-size: 0.66rem;
+      letter-spacing: 0.05em;
+      color: rgba(232, 213, 176, 0.85);
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
     .tooltip {
       position: fixed;
       pointer-events: none;
@@ -349,6 +381,13 @@
     <button class="hud-btn" id="btnNetwork">Astrolabe Network</button>
   </div>
 
+  <div class="floor-legend">
+    <div class="legend-item"><span class="legend-dot" style="background:#56d6a0; box-shadow:0 0 6px #56d6a0;"></span>Stable Platform</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#6ec6ff; box-shadow:0 0 6px #6ec6ff;"></span>Temp Safe Tile</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#ffc668; box-shadow:0 0 6px #ffc668;"></span>Cracking (2.0s)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#ef6852; box-shadow:0 0 6px #ef6852;"></span>Hazard / Umbra</div>
+  </div>
+
   <div class="tooltip" id="tooltip">
     <h3 id="ttTitle"></h3>
     <p id="ttDesc"></p>
@@ -431,6 +470,7 @@
 
     const keys = { left: false, right: false, up: false, down: false };
     const interactSparkles = [];
+    const fallingFragments = [];
 
     // --- Unstable Observatory Floor Tiles ---
     const unstableTiles = [
@@ -992,6 +1032,35 @@
       };
     }
 
+    function drawStablePlatforms(t) {
+      const hs = getHotspots();
+      const pulse = 0.65 + 0.35 * Math.sin(t * 2.1);
+      for (const h of hs) {
+        const px = h.x;
+        const py = Math.min(H * 0.88, h.y + 62);
+        ctx.save();
+        ctx.translate(px, py);
+
+        // Soft emerald-gold safe footing ring
+        ctx.strokeStyle = `rgba(86, 214, 160, ${0.38 * pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Subtle inner brass anchor diamond
+        ctx.fillStyle = `rgba(86, 214, 160, ${0.28 * pulse})`;
+        ctx.beginPath();
+        ctx.moveTo(0, -5);
+        ctx.lineTo(7, 0);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     function drawUnstableTiles(t) {
       for (const tile of unstableTiles) {
         const cx = tile.x * W;
@@ -1007,30 +1076,46 @@
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
 
         if (tile.state === 'intact') {
-          ctx.fillStyle = 'rgba(54, 46, 38, 0.72)';
+          const safePulse = 0.55 + 0.45 * Math.sin(t * 2.6 + cx * 0.02);
+          ctx.fillStyle = 'rgba(42, 54, 68, 0.72)';
           ctx.fill();
-          ctx.strokeStyle = 'rgba(182, 140, 72, 0.42)';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        } else if (tile.state === 'cracking') {
-          const shake = Math.sin(t * 40) * 1.5 * tile.crack;
-          ctx.translate(shake, 0);
-          ctx.fillStyle = 'rgba(42, 32, 26, 0.9)';
-          ctx.fill();
-          ctx.strokeStyle = `rgba(244, 178, 86, ${0.55 + 0.35 * Math.sin(t * 14)})`;
-          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = `rgba(110, 198, 255, ${0.5 * safePulse})`;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
 
-          // Spreading dark fracture lines
-          ctx.strokeStyle = '#0c0806';
-          ctx.lineWidth = 1.8;
-          for (let i = 0; i < 6; i++) {
-            const a = (i / 6) * Math.PI * 2 + 0.2;
-            const len = tile.crack * 0.92;
+          // Tiny cyan chevron indicator marking temporarily safe tile
+          ctx.strokeStyle = `rgba(150, 220, 255, ${0.42 * safePulse})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(-6, 2); ctx.lineTo(0, -3); ctx.lineTo(6, 2);
+          ctx.stroke();
+        } else if (tile.state === 'cracking') {
+          const shake = Math.sin(t * 48) * (1.2 + tile.crack * 4.0);
+          const shakeY = Math.cos(t * 36) * (0.6 + tile.crack * 1.8);
+          ctx.translate(shake, shakeY);
+          ctx.fillStyle = 'rgba(42, 32, 26, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, ${Math.round(190 - tile.crack * 100)}, 76, ${0.65 + 0.35 * Math.sin(t * 16)})`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+
+          // Glowing warning cracks spreading across the slab
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2 + 0.25;
+            const len = tile.crack * 0.95;
+            const mx = Math.cos(a) * rx * len * 0.52;
+            const my = Math.sin(a) * ry * len * 0.52;
+            const ex = Math.cos(a + 0.22) * rx * len;
+            const ey = Math.sin(a + 0.22) * ry * len;
+            ctx.strokeStyle = tile.crack > 0.65 ? 'rgba(255, 118, 72, 0.85)' : 'rgba(255, 200, 110, 0.45)';
+            ctx.lineWidth = 2.8;
             ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a) * rx * len * 0.55, Math.sin(a) * ry * len * 0.55);
-            ctx.lineTo(Math.cos(a + 0.2) * rx * len, Math.sin(a + 0.2) * ry * len);
+            ctx.moveTo(0, 0); ctx.lineTo(mx, my); ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.strokeStyle = '#0c0806';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(0, 0); ctx.lineTo(mx, my); ctx.lineTo(ex, ey);
             ctx.stroke();
           }
 
@@ -1051,13 +1136,25 @@
           ctx.textBaseline = 'middle';
           ctx.fillText(remain.toFixed(1), 0, -ry - 16);
         } else {
-          // Dangerous fractured void
+          // Disappearance animation (shrinking slab fading into abyss)
+          const vanish = Math.min(1, tile.timer / 0.45);
           const pulse = 0.65 + 0.35 * Math.sin(t * 6);
           ctx.fillStyle = 'rgba(8, 4, 8, 0.94)';
           ctx.fill();
           ctx.strokeStyle = `rgba(232, 88, 62, ${0.8 * pulse})`;
           ctx.lineWidth = 2.2;
           ctx.stroke();
+
+          if (vanish < 1) {
+            ctx.save();
+            ctx.globalAlpha = 1 - vanish;
+            ctx.scale(1 - vanish * 0.75, 1 - vanish * 0.75);
+            ctx.fillStyle = '#362d24';
+            ctx.beginPath();
+            ctx.ellipse(0, vanish * 14, rx * 0.9, ry * 0.9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
 
           // Inner danger fissure glow
           const dg = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 0.9);
@@ -1779,6 +1876,20 @@
             tile.state = 'dangerous';
             tile.timer = 0;
             spawnInteractSparkles(tx, ty, '#ff7854');
+            // Spawn tumbling stone fragments falling into the abyss
+            for (let f = 0; f < 10; f++) {
+              fallingFragments.push({
+                x: tx + (Math.random() - 0.5) * rx * 1.4,
+                y: ty + (Math.random() - 0.5) * ry * 1.1,
+                vx: (Math.random() - 0.5) * 65,
+                vy: -25 - Math.random() * 55,
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() - 0.5) * 9,
+                size: 5 + Math.random() * 8,
+                life: 0,
+                maxLife: 0.9 + Math.random() * 0.5
+              });
+            }
           }
         } else if (tile.state === 'dangerous') {
           tile.timer += dt;
@@ -1960,6 +2071,32 @@
       }
     }
 
+    function drawFallingFragments(dt) {
+      for (let i = fallingFragments.length - 1; i >= 0; i--) {
+        const f = fallingFragments[i];
+        f.life += dt;
+        if (f.life >= f.maxLife) {
+          fallingFragments.splice(i, 1);
+          continue;
+        }
+        f.vy += 260 * dt; // gravity
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.rot += f.vrot * dt;
+        const a = 1 - f.life / f.maxLife;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#4a3d30';
+        ctx.strokeStyle = '#d49a52';
+        ctx.lineWidth = 0.8;
+        ctx.fillRect(-f.size / 2, -f.size / 2, f.size, f.size * 0.72);
+        ctx.strokeRect(-f.size / 2, -f.size / 2, f.size, f.size * 0.72);
+        ctx.restore();
+      }
+    }
+
     function drawInteractSparkles(dt) {
       for (let i = interactSparkles.length - 1; i >= 0; i--) {
         const s = interactSparkles[i];
@@ -2023,6 +2160,7 @@
       drawSky(state.time);
       drawDistantMountains();
       drawAncientDomeAndBalconies();
+      drawStablePlatforms(state.time);
       drawUnstableTiles(state.time);
       drawBalconyShadows(state.time, state.eclipseMix);
 
@@ -2065,6 +2203,7 @@
       drawCelestialGlobe(hs[4].x, hs[4].y, Math.min(W, H) * 0.048, state.time, hovId === 'globe');
 
       drawPlayer(state.time);
+      drawFallingFragments(0.016);
       drawInteractSparkles(0.016);
       drawFireflies(state.time);
       updateStarBearing();
