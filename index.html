@@ -281,6 +281,68 @@
       background: rgba(196, 154, 76, 0.45);
     }
 
+    .status-hud {
+      position: fixed;
+      top: 108px;
+      left: 24px;
+      width: 246px;
+      padding: 8px 12px;
+      background: rgba(11, 15, 26, 0.78);
+      border: 1px solid rgba(196, 154, 76, 0.35);
+      border-radius: 8px;
+      backdrop-filter: blur(6px);
+      font-size: 0.67rem;
+      line-height: 1.45;
+      color: rgba(232, 213, 176, 0.9);
+      z-index: 15;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .status-row span.val {
+      font-family: 'Consolas', 'Courier New', monospace;
+      color: #ffe29a;
+    }
+
+    .status-obj {
+      margin-top: 4px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(196, 154, 76, 0.25);
+      color: #a8d8ff;
+      font-size: 0.64rem;
+    }
+
+    .puzzle-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(196, 154, 76, 0.25);
+    }
+
+    .star-chip {
+      background: rgba(24, 34, 58, 0.75);
+      border: 1px solid rgba(140, 184, 240, 0.45);
+      color: #d8e8ff;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-family: 'Georgia', serif;
+      font-size: 0.66rem;
+      cursor: pointer;
+    }
+
+    .star-chip.selected {
+      background: rgba(212, 166, 76, 0.32);
+      border-color: #ffe28a;
+      color: #fff6d0;
+    }
+
     .tooltip {
       position: fixed;
       pointer-events: none;
@@ -403,6 +465,13 @@
     <button class="dawn-btn" id="btnDawnStart">Start Trial</button>
   </div>
 
+  <div class="status-hud" id="statusHud">
+    <div class="status-row"><span>Alignment</span><span class="val" id="hudAlign">0 / 3</span></div>
+    <div class="status-row"><span>Floor Stability</span><span class="val" id="hudStability">100%</span></div>
+    <div class="status-row"><span>Star Puzzle</span><span class="val" id="hudPuzzle">0 / 3 Refs</span></div>
+    <div class="status-obj" id="hudObjective">Objective: Select 3 star references &amp; align astrolabe rings</div>
+  </div>
+
   <div class="bearing-hud" id="bearingHud">
     <div class="bearing-header">
       <span>Star Bearing</span>
@@ -464,6 +533,12 @@
       <button class="hud-btn" id="btnRotPointer">Rotate Pointer (3)</button>
       <button class="hud-btn active" id="btnAutoAlign">Auto-Align</button>
     </div>
+    <div class="puzzle-row" id="starPuzzleRow">
+      <button class="star-chip" data-star="Vega">★ Vega (Lyra)</button>
+      <button class="star-chip" data-star="Deneb">★ Deneb (Cygnus)</button>
+      <button class="star-chip" data-star="Altair">★ Altair (Aquila)</button>
+      <button class="star-chip" data-star="Polaris">★ Polaris</button>
+    </div>
   </div>
 
   <script>
@@ -502,6 +577,19 @@
       alignedCount: 0,
       isTotalAligned: false,
       dragging: null
+    };
+
+    // --- Explicit Game State Tracker ---
+    const observatoryState = {
+      playerPosition: { x: 0.41, y: 0.78 },
+      tileStability: 100,
+      shadowMovement: 0,
+      astrolabeRotation: { penumbra: 0.9, umbra: 2.3, pointer: -1.1 },
+      puzzleProgress: {
+        requiredStars: ['Vega', 'Deneb', 'Altair'],
+        selectedStars: [],
+        solved: false
+      }
     };
 
     // --- Timed Dawn Sequence State ---
@@ -2387,6 +2475,28 @@
       state.armillaryBoost *= 0.985;
       updateDawnSequence(0.016);
       updatePlayer(0.016);
+      // Sync explicit observatory state variables & HUD
+      observatoryState.playerPosition.x = player.x;
+      observatoryState.playerPosition.y = player.y;
+      observatoryState.shadowMovement = (state.time * 0.045) % 1.8 - 0.4;
+      observatoryState.astrolabeRotation.penumbra = network.penumbraAngle;
+      observatoryState.astrolabeRotation.umbra = network.umbraAngle;
+      observatoryState.astrolabeRotation.pointer = network.pointerAngle;
+      const intactCount = unstableTiles.filter((t) => t.state === 'intact').length;
+      observatoryState.tileStability = Math.round((intactCount / unstableTiles.length) * 100);
+      const hudAlignEl = document.getElementById('hudAlign');
+      const hudStabilityEl = document.getElementById('hudStability');
+      const hudPuzzleEl = document.getElementById('hudPuzzle');
+      const hudObjEl = document.getElementById('hudObjective');
+      if (hudAlignEl) hudAlignEl.textContent = `${network.alignedCount} / 3`;
+      if (hudStabilityEl) hudStabilityEl.textContent = `${observatoryState.tileStability}%`;
+      if (hudPuzzleEl) hudPuzzleEl.textContent = observatoryState.puzzleProgress.solved ? 'Solved!' : `${observatoryState.puzzleProgress.selectedStars.length} / 3 Refs`;
+      if (hudObjEl) {
+        if (dawn.status === 'won') hudObjEl.textContent = 'Objective Complete: Total Eclipse Aligned!';
+        else if (dawn.status === 'lost') hudObjEl.textContent = 'Dawn broke. Click Retry to try again.';
+        else if (!observatoryState.puzzleProgress.solved) hudObjEl.textContent = 'Objective: Select Vega, Deneb & Altair in Astrolabe Network';
+        else hudObjEl.textContent = 'Objective: Align all 3 astrolabe rings before dawn!';
+      }
 
       if (state.time - lastMeteor > 7 + Math.random() * 5) {
         spawnMeteor();
@@ -2848,6 +2958,29 @@
     }
 
     btnDawnStart.addEventListener('click', startDawnTrial);
+
+    // --- 3-Star Reference Puzzle Chips ---
+    document.querySelectorAll('.star-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const star = chip.dataset.star;
+        const sel = observatoryState.puzzleProgress.selectedStars;
+        const idx = sel.indexOf(star);
+        if (idx >= 0) {
+          sel.splice(idx, 1);
+          chip.classList.remove('selected');
+        } else if (sel.length < 3) {
+          sel.push(star);
+          chip.classList.add('selected');
+        }
+        const req = observatoryState.puzzleProgress.requiredStars;
+        observatoryState.puzzleProgress.solved =
+          sel.length === 3 && req.every((s) => sel.includes(s));
+        if (observatoryState.puzzleProgress.solved) {
+          networkStatus.textContent = 'Summer Triangle locked! Now align all 3 rings to complete.';
+          networkStatus.classList.add('aligned');
+        }
+      });
+    });
 
     btnNetwork.addEventListener('click', openNetworkModal);
     btnCloseNetwork.addEventListener('click', () => astrolabeModal.classList.remove('open'));
