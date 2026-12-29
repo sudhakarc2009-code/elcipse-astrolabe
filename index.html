@@ -152,6 +152,61 @@
       text-shadow: 0 0 12px rgba(255, 212, 110, 0.7);
     }
 
+    .bearing-hud {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      width: 196px;
+      padding: 12px 12px 10px;
+      background: rgba(11, 15, 26, 0.8);
+      border: 1px solid rgba(196, 154, 76, 0.45);
+      border-radius: 10px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(240, 215, 160, 0.12);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .bearing-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f0d7a0;
+      margin-bottom: 6px;
+    }
+
+    #bearingCanvas {
+      display: block;
+      margin: 0 auto 8px;
+    }
+
+    .bearing-target {
+      font-size: 0.72rem;
+      color: #ffe5a3;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 6px;
+    }
+
+    .bearing-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.66rem;
+      color: rgba(226, 216, 196, 0.88);
+    }
+
+    .bearing-grid span.lbl {
+      color: rgba(212, 174, 102, 0.78);
+      margin-right: 4px;
+    }
+
     .tooltip {
       position: fixed;
       pointer-events: none;
@@ -266,6 +321,21 @@
   <div class="hud-title">
     <h1>Eclipse Astrolabe</h1>
     <p>WASD / Arrows or click balcony to move &middot; E to interact with instruments</p>
+  </div>
+
+  <div class="bearing-hud" id="bearingHud">
+    <div class="bearing-header">
+      <span>Star Bearing</span>
+      <span id="bearingCardinal">N</span>
+    </div>
+    <canvas id="bearingCanvas" width="108" height="108"></canvas>
+    <div class="bearing-target" id="bearingTarget">Lunar Zenith</div>
+    <div class="bearing-grid">
+      <div><span class="lbl">AZ</span><span id="bAz">000°</span></div>
+      <div><span class="lbl">ALT</span><span id="bAlt">48°</span></div>
+      <div><span class="lbl">RA</span><span id="bRa">12h 30m</span></div>
+      <div><span class="lbl">DEC</span><span id="bDec">+24°</span></div>
+    </div>
   </div>
 
   <canvas id="scene"></canvas>
@@ -439,6 +509,24 @@
         desc: 'Three gleaming belt stars guarding the southern winter horizon.',
         pts: [[0.72, 0.40], [0.76, 0.41], [0.735, 0.445], [0.745, 0.45], [0.755, 0.455], [0.71, 0.49], [0.77, 0.495]],
         edges: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1]]
+      },
+      {
+        name: 'Aquila — The Eagle',
+        desc: 'Led by bright Altair, soaring across the eastern edge of the dome.',
+        pts: [[0.82, 0.19], [0.85, 0.22], [0.88, 0.25], [0.835, 0.255], [0.865, 0.185]],
+        edges: [[0, 1], [1, 2], [3, 1], [1, 4]]
+      },
+      {
+        name: 'Pegasus — The Winged Horse',
+        desc: 'Its great celestial square anchors the western observatory arch.',
+        pts: [[0.11, 0.24], [0.16, 0.23], [0.165, 0.29], [0.115, 0.30], [0.08, 0.33]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4]]
+      },
+      {
+        name: 'Taurus — The Bull',
+        desc: 'A V-shaped cluster cradling the fiery eye of Aldebaran.',
+        pts: [[0.56, 0.39], [0.585, 0.42], [0.60, 0.45], [0.625, 0.435], [0.645, 0.41], [0.66, 0.38]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]]
       }
     ];
 
@@ -635,9 +723,9 @@
         for (const c of constellations) {
           const isHov = state.hoveredConstellation === c;
           ctx.save();
-          ctx.strokeStyle = isHov ? 'rgba(248, 220, 148, 0.9)' : 'rgba(185, 212, 248, 0.32)';
-          ctx.lineWidth = isHov ? 1.6 : 1.0;
-          ctx.setLineDash(isHov ? [] : [4, 5]);
+          ctx.strokeStyle = isHov ? 'rgba(248, 220, 148, 0.95)' : 'rgba(185, 218, 255, 0.48)';
+          ctx.lineWidth = isHov ? 1.8 : 1.15;
+          ctx.setLineDash(isHov ? [] : [5, 4]);
           for (const [i, j] of c.edges) {
             ctx.beginPath();
             ctx.moveTo(c.pts[i][0] * W, c.pts[i][1] * H);
@@ -651,23 +739,24 @@
             const sy = p[1] * H;
             avgX += sx;
             if (sy > maxY) maxY = sy;
-            const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, isHov ? 10 : 6);
-            sg.addColorStop(0, isHov ? 'rgba(255, 232, 168, 0.95)' : 'rgba(216, 232, 255, 0.7)');
+            const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, isHov ? 13 : 9);
+            sg.addColorStop(0, isHov ? 'rgba(255, 236, 178, 1)' : 'rgba(220, 238, 255, 0.88)');
+            sg.addColorStop(0.45, isHov ? 'rgba(255, 210, 120, 0.4)' : 'rgba(150, 196, 255, 0.3)');
             sg.addColorStop(1, 'rgba(216, 232, 255, 0)');
             ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(sx, sy, isHov ? 10 : 6, 0, Math.PI * 2);
+            ctx.arc(sx, sy, isHov ? 13 : 9, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = isHov ? '#fff2c2' : '#eef5ff';
+            ctx.fillStyle = isHov ? '#fff6d0' : '#f4f8ff';
             ctx.beginPath();
-            ctx.arc(sx, sy, isHov ? 3.2 : 2.1, 0, Math.PI * 2);
+            ctx.arc(sx, sy, isHov ? 3.4 : 2.5, 0, Math.PI * 2);
             ctx.fill();
           }
           avgX /= c.pts.length;
           ctx.font = '10px Georgia, serif';
           ctx.textAlign = 'center';
-          ctx.fillStyle = isHov ? 'rgba(255, 232, 168, 0.95)' : 'rgba(196, 218, 248, 0.42)';
+          ctx.fillStyle = isHov ? 'rgba(255, 232, 168, 0.98)' : 'rgba(210, 228, 252, 0.62)';
           ctx.fillText(c.name.split(' — ')[0].toUpperCase(), avgX, maxY + 14);
           ctx.restore();
         }
@@ -1738,6 +1827,7 @@
       drawPlayer(state.time);
       drawInteractSparkles(0.016);
       drawFireflies(state.time);
+      updateStarBearing();
 
       requestAnimationFrame(frame);
     }
@@ -2133,6 +2223,145 @@
       updateNetworkAlignment();
     });
     window.addEventListener('mouseup', () => { network.dragging = null; });
+
+    // --- Live Star Bearing & Celestial Coordinate System ---
+    const bCanvas = document.getElementById('bearingCanvas');
+    const bctx = bCanvas.getContext('2d');
+    const bCardinalEl = document.getElementById('bearingCardinal');
+    const bTargetEl = document.getElementById('bearingTarget');
+    const bAzEl = document.getElementById('bAz');
+    const bAltEl = document.getElementById('bAlt');
+    const bRaEl = document.getElementById('bRa');
+    const bDecEl = document.getElementById('bDec');
+
+    function getCardinal(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function updateStarBearing() {
+      let tx = W * 0.5;
+      let ty = H * 0.27;
+      let label = state.eclipseMode ? 'Total Eclipse' : 'Lunar Zenith';
+
+      if (state.hoveredConstellation) {
+        const c = state.hoveredConstellation;
+        tx = (c.pts.reduce((s, p) => s + p[0], 0) / c.pts.length) * W;
+        ty = (c.pts.reduce((s, p) => s + p[1], 0) / c.pts.length) * H;
+        label = c.name.split(' — ')[0];
+      } else if (state.hoveredHotspot) {
+        tx = state.hoveredHotspot.x;
+        ty = state.hoveredHotspot.y;
+        label = state.hoveredHotspot.title;
+      } else if (player.nearbyInstrument) {
+        tx = player.nearbyInstrument.x;
+        ty = player.nearbyInstrument.y;
+        label = player.nearbyInstrument.title;
+      } else if (state.mouseX > 0 && state.mouseY > 0 && state.mouseY < H * 0.72) {
+        tx = state.mouseX;
+        ty = state.mouseY;
+        label = 'Sky Cursor';
+      }
+
+      const normX = Math.max(0, Math.min(1, tx / (W || 1)));
+      const normY = Math.max(0, Math.min(1, ty / (H || 1)));
+
+      // Map screen coordinates to directional celestial coordinates
+      const azDeg = Math.round(((normX - 0.5) * 180 + 360) % 360);
+      const altDeg = Math.max(0, Math.min(90, Math.round((0.74 - normY) * 125)));
+      const raTotalMin = Math.round(((normX * 24 + state.time * 0.01) % 24) * 60);
+      const raH = String(Math.floor(raTotalMin / 60) % 24).padStart(2, '0');
+      const raM = String(raTotalMin % 60).padStart(2, '0');
+      const decDeg = Math.round((0.42 - normY) * 140);
+      const decStr = `${decDeg >= 0 ? '+' : ''}${decDeg}°`;
+
+      bCardinalEl.textContent = getCardinal(azDeg);
+      bTargetEl.textContent = label;
+      bAzEl.textContent = `${String(azDeg).padStart(3, '0')}°`;
+      bAltEl.textContent = `${altDeg}°`;
+      bRaEl.textContent = `${raH}h ${raM}m`;
+      bDecEl.textContent = decStr;
+
+      // Draw circular compass dial
+      const s = bCanvas.width;
+      const cx = s / 2;
+      const cy = s / 2;
+      const r = 44;
+      bctx.clearRect(0, 0, s, s);
+
+      // Dial background
+      const dg = bctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      dg.addColorStop(0, 'rgba(30, 42, 72, 0.85)');
+      dg.addColorStop(1, 'rgba(10, 14, 24, 0.95)');
+      bctx.fillStyle = dg;
+      bctx.beginPath();
+      bctx.arc(cx, cy, r, 0, Math.PI * 2);
+      bctx.fill();
+
+      // Brass rim & inner altitude ring
+      bctx.strokeStyle = 'rgba(212, 170, 90, 0.72)';
+      bctx.lineWidth = 1.6;
+      bctx.beginPath();
+      bctx.arc(cx, cy, r, 0, Math.PI * 2);
+      bctx.stroke();
+
+      bctx.strokeStyle = 'rgba(160, 190, 232, 0.25)';
+      bctx.lineWidth = 0.8;
+      bctx.beginPath();
+      bctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+      bctx.stroke();
+
+      // Tick marks
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const inner = i % 3 === 0 ? r - 7 : r - 4;
+        bctx.strokeStyle = i % 3 === 0 ? 'rgba(244, 214, 140, 0.8)' : 'rgba(200, 180, 140, 0.35)';
+        bctx.lineWidth = 1;
+        bctx.beginPath();
+        bctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        bctx.lineTo(cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1));
+        bctx.stroke();
+      }
+
+      // Cardinal labels
+      bctx.fillStyle = 'rgba(240, 215, 160, 0.82)';
+      bctx.font = '8px Georgia, serif';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillText('N', cx, cy - r + 13);
+      bctx.fillText('S', cx, cy + r - 13);
+      bctx.fillText('E', cx + r - 13, cy);
+      bctx.fillText('W', cx - r + 13, cy);
+
+      // Bearing needle pointing toward Azimuth
+      const rad = ((azDeg - 90) * Math.PI) / 180;
+      bctx.save();
+      bctx.translate(cx, cy);
+      bctx.rotate(rad);
+      bctx.strokeStyle = '#ffd978';
+      bctx.lineWidth = 2;
+      bctx.beginPath();
+      bctx.moveTo(-10, 0);
+      bctx.lineTo(r - 10, 0);
+      bctx.stroke();
+      bctx.fillStyle = '#ffeeb0';
+      bctx.beginPath();
+      bctx.moveTo(r - 6, 0);
+      bctx.lineTo(r - 15, -3.5);
+      bctx.lineTo(r - 15, 3.5);
+      bctx.closePath();
+      bctx.fill();
+      bctx.restore();
+
+      // Target blip scaled by altitude
+      const blipR = (1 - altDeg / 90) * (r - 12);
+      const bx = cx + Math.cos(rad) * blipR;
+      const by = cy + Math.sin(rad) * blipR;
+      bctx.fillStyle = '#8fd3ff';
+      bctx.beginPath();
+      bctx.arc(bx, by, 3, 0, Math.PI * 2);
+      bctx.fill();
+    }
 
     window.addEventListener('resize', resize);
     resize();
