@@ -239,6 +239,48 @@
       flex-shrink: 0;
     }
 
+    .dawn-hud {
+      position: fixed;
+      top: 70px;
+      left: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      background: rgba(11, 15, 26, 0.78);
+      border: 1px solid rgba(196, 154, 76, 0.4);
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      z-index: 15;
+    }
+
+    .dawn-timer {
+      font-family: 'Consolas', 'Courier New', monospace;
+      color: #ffe29a;
+      font-weight: bold;
+    }
+
+    .dawn-timer.urgent {
+      color: #ff8266;
+    }
+
+    .dawn-btn {
+      background: rgba(196, 154, 76, 0.25);
+      border: 1px solid rgba(232, 194, 114, 0.55);
+      color: #fff2d1;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: 'Georgia', serif;
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+
+    .dawn-btn:hover {
+      background: rgba(196, 154, 76, 0.45);
+    }
+
     .tooltip {
       position: fixed;
       pointer-events: none;
@@ -355,6 +397,12 @@
     <p>WASD / Arrows or click balcony to move &middot; E to interact with instruments</p>
   </div>
 
+  <div class="dawn-hud" id="dawnHud">
+    <span id="dawnLabel">Until Dawn</span>
+    <span class="dawn-timer" id="dawnTimer">02:00</span>
+    <button class="dawn-btn" id="btnDawnStart">Start Trial</button>
+  </div>
+
   <div class="bearing-hud" id="bearingHud">
     <div class="bearing-header">
       <span>Star Bearing</span>
@@ -454,6 +502,14 @@
       alignedCount: 0,
       isTotalAligned: false,
       dragging: null
+    };
+
+    // --- Timed Dawn Sequence State ---
+    const dawn = {
+      active: false,
+      total: 120,
+      remaining: 120,
+      status: 'idle' // 'idle' | 'running' | 'won' | 'lost'
     };
 
     // --- Player Character ---
@@ -2329,6 +2385,7 @@
       state.eclipseMix += (targetEclipse - state.eclipseMix) * 0.04;
       state.astrolabeBoost *= 0.985;
       state.armillaryBoost *= 0.985;
+      updateDawnSequence(0.016);
       updatePlayer(0.016);
 
       if (state.time - lastMeteor > 7 + Math.random() * 5) {
@@ -2628,6 +2685,12 @@
         networkStatus.classList.add('aligned');
         state.eclipseMode = true;
         btnEclipse.classList.add('active');
+        if (dawn.status === 'running') {
+          dawn.status = 'won';
+          dawn.active = false;
+          dawnLabelEl.textContent = 'Eclipse Won!';
+          btnDawnStart.textContent = 'Play Again';
+        }
       } else {
         networkStatus.textContent = `Aligned Nodes: ${count} / 3 — Align all pointers with the golden markers`;
         networkStatus.classList.remove('aligned');
@@ -2746,8 +2809,45 @@
 
     function openNetworkModal() {
       astrolabeModal.classList.add('open');
+      if (dawn.status === 'idle') startDawnTrial();
       updateNetworkAlignment();
     }
+
+    // --- Timed Dawn Sequence Logic ---
+    const dawnLabelEl = document.getElementById('dawnLabel');
+    const dawnTimerEl = document.getElementById('dawnTimer');
+    const btnDawnStart = document.getElementById('btnDawnStart');
+
+    function startDawnTrial() {
+      dawn.remaining = dawn.total;
+      dawn.active = true;
+      dawn.status = 'running';
+      dawnLabelEl.textContent = 'Until Dawn';
+      btnDawnStart.textContent = 'Restart';
+      // Scramble rings so player has an engaging adjustment sequence
+      network.penumbraAngle = 0.8 + Math.random() * 1.6;
+      network.umbraAngle = -2.2 + Math.random() * 1.6;
+      network.pointerAngle = 1.4 + Math.random() * 1.8;
+      updateNetworkAlignment();
+    }
+
+    function updateDawnSequence(dt) {
+      if (dawn.status === 'running' && dawn.active) {
+        dawn.remaining = Math.max(0, dawn.remaining - dt);
+        if (dawn.remaining <= 0) {
+          dawn.active = false;
+          dawn.status = 'lost';
+          dawnLabelEl.textContent = 'Dawn Broke';
+          btnDawnStart.textContent = 'Retry';
+        }
+      }
+      const mins = String(Math.floor(dawn.remaining / 60)).padStart(2, '0');
+      const secs = String(Math.floor(dawn.remaining % 60)).padStart(2, '0');
+      dawnTimerEl.textContent = `${mins}:${secs}`;
+      dawnTimerEl.classList.toggle('urgent', dawn.status === 'running' && dawn.remaining < 25);
+    }
+
+    btnDawnStart.addEventListener('click', startDawnTrial);
 
     btnNetwork.addEventListener('click', openNetworkModal);
     btnCloseNetwork.addEventListener('click', () => astrolabeModal.classList.remove('open'));
